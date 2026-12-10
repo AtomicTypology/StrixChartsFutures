@@ -5,13 +5,13 @@
 <title>Rook · Live</title>
 <style>
 body{background:#0b0e13;color:#e5ebf5;font:14px system-ui;margin:20px}nav{display:flex;gap:12px;margin-bottom:14px}nav a{padding:6px 10px;border:1px solid #344357;border-radius:5px;color:#a6b4c9;text-decoration:none}nav [aria-current]{color:#70ddd1;border-color:#70ddd1}h1{font-size:23px}p{color:#a6b4c9}canvas{width:100%;height:auto;background:#101722}
-main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}aside{background:#111823;padding:12px;border:1px solid #253345;border-radius:7px}aside h2{font-size:15px;margin:2px 0 8px}details{margin:7px 0;color:#adbbcd}summary{cursor:pointer}li{margin-bottom:6px}#levels{color:#e9bd66}#commentary{padding-left:18px} @media(max-width:820px){main{grid-template-columns:1fr}}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}aside{background:#111823;padding:12px;border:1px solid #253345;border-radius:7px}aside h2{font-size:15px;margin:2px 0 8px}details{margin:7px 0;color:#adbbcd}summary{cursor:pointer}li{margin-bottom:6px}#levels{color:#e9bd66}#level-rail{padding-left:18px;color:#e9bd66}#gex{color:#bca7e7}#commentary{padding-left:18px} @media(max-width:820px){main{grid-template-columns:1fr}}
 </style>
 <nav aria-label="Mode"><a href="/live" aria-current="page">Live</a><a href="/">Replay</a></nav>
 <h1>Rook / ES · Live</h1>
 <p id="status" aria-live="polite">Checking the recorder…</p>
 <main><div><canvas id="chart" width="1160" height="480" aria-label="Current ES two-minute candles"></canvas><p id="levels"></p></div>
-<aside><h2>Rook · Walk the day</h2>
+<aside><h2>Day levels</h2><p id="gex"></p><ul id="level-rail"></ul><h2>Rook · Walk the day</h2>
 <details open><summary>Premarket</summary>Open versus prior value, overnight shape, and levels.</details>
 <details><summary>Opening</summary>Follow price, delta, and whether an attempted break holds. Log absorption only when the tape and level behavior support it.</details>
 <details><summary>First trade</summary>Record TAKE, WAIT, or SKIP with the named level and the evidence available then.</details>
@@ -41,6 +41,12 @@ function draw(bars,levels){
     c.fillStyle=color;const w=Math.max(1,Math.min(15,dx*.63));
     c.fillRect(x-w/2,Math.min(y(b.open),y(b.close)),w,Math.max(1,Math.abs(y(b.open)-y(b.close))));
   }
+  const levelRail=document.getElementById('level-rail');
+  levelRail.replaceChildren(...levels.slice().sort((a,b)=>b.price-a.price).map(l=>{
+    const li=document.createElement('li');
+    li.textContent=(l.price>max?'↑ ':l.price<min?'↓ ':'')+l.name+' '+price(l.price);
+    return li;
+  }));
   const shown=levels.filter(l=>l.price>=min&&l.price<=max).map(l=>({...l,y:y(l.price)})).sort((a,b)=>a.y-b.y);
   shown.forEach((l,i)=>l.labelY=Math.max(l.y,i?shown[i-1].labelY+14:top));
   for(let i=shown.length-1;i>=0;i--) shown[i].labelY=Math.min(shown[i].labelY,i+1<shown.length?shown[i+1].labelY-14:bottom);
@@ -64,10 +70,14 @@ async function refresh(){
     try{
       const res=await fetch('/api/live/bars',{cache:'no-store'});
       if(!res.ok)throw Error();
-      const {bars,state,levels,commentary,open_card}=await res.json();
+      const {bars,state,levels,commentary,open_card,gex}=await res.json();
       draw(bars,levels);
       showCommentary(commentary);
-      document.getElementById('levels').textContent=levels.map(l=>l.name+' '+price(l.price)).join('  ·  ')+(open_card?'':'  ·  Prior value levels pending the open card.');
+      const hasWalls=levels.some(l=>['call wall','put wall','flip'].includes(l.name));
+      document.getElementById('gex').textContent=gex
+        ? 'Open GEX · '+gex.type+(gex.net_gex_bn===null?'':' · '+gex.net_gex_bn.toFixed(2)+'B')
+        : hasWalls?'Open GEX reference levels':'GEX pending the opening snapshot';
+      document.getElementById('levels').textContent=open_card?'':'Prior value levels pending the open card.';
       statusNode.textContent=bars.length
         ? (state==='current'?'Latest bar: ':'Stale · Latest bar: ')+new Date(bars.at(-1).time).toLocaleString('en-US',{timeZone:'America/New_York'})+' ET · '+price(bars.at(-1).close)
         : 'No current-day bars from the recorder yet.';

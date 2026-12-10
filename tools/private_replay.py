@@ -95,6 +95,7 @@ class RecorderView:
         self.checked = -60
         self.result = None
         self.open_card = None
+        self.card_checked = -60
 
     def read(self):
         with self.lock:
@@ -104,19 +105,31 @@ class RecorderView:
                 with build_opener(NoRedirect()).open(self.url, timeout=5) as response:
                     payload = json.loads(response.read(4 * 1024 * 1024 + 1))
                 self.result = recorder_bars(payload, datetime.now(UTC))
-                if not self.open_card or self.open_card.get("day") != self.result["day"] or not self.open_card.get("written"):
+                if time.monotonic() - self.card_checked >= 60 and (
+                    not self.open_card or self.open_card.get("day") != self.result["day"]
+                    or not self.open_card.get("written") or not self.open_card.get("gex")
+                ):
+                    self.card_checked = time.monotonic()
                     try:
                         with build_opener(NoRedirect()).open(urljoin(self.url, "/live/open_card"), timeout=3) as response:
-                            self.open_card = json.loads(response.read(65536))
+                            card = json.loads(response.read(65536))
+                        if isinstance(card, dict):
+                            self.open_card = card
                     except (OSError, ValueError):
-                        self.open_card = None
+                        pass
                 if isinstance(self.open_card, dict) and self.open_card.get("day") == self.result["day"] and self.open_card.get("written"):
                     for level in self.open_card.get("levels", []):
                         if (isinstance(level, dict) and level.get("name") in
-                            {"prior POC", "prior VAH", "prior VAL", "overnight VWAP", "6:00-9:30 high", "6:00-9:30 low"}
+                            {"prior POC", "prior VAH", "prior VAL", "overnight VWAP", "6:00-9:30 high", "6:00-9:30 low", "call wall", "put wall", "flip"}
                             and isinstance(level.get("price"), (float, int)) and 0 < level["price"] < 1e7):
                             self.result["levels"].append({"name": level["name"], "price": level["price"]})
                     self.result["open_card"] = True
+                if isinstance(self.open_card, dict) and self.open_card.get("day") == self.result["day"]:
+                    gex = self.open_card.get("gex")
+                    if isinstance(gex, dict) and gex.get("type") in {"fast", "normal", "slow"}:
+                        net = gex.get("net_gex_bn")
+                        self.result["gex"] = {"type": gex["type"], "net_gex_bn":
+                            net if isinstance(net, (int, float)) and math.isfinite(net) else None}
             except (OSError, ValueError, TypeError, AttributeError):
                 self.result = None
             self.checked = time.monotonic()
