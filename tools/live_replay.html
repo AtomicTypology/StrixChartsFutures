@@ -9,7 +9,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}aside{backg
 </style>
 <nav aria-label="Mode"><a href="/live" aria-current="page">Live</a><a href="/">Replay</a></nav>
 <h1>Rook / ES · Live</h1>
-<p id="status" aria-live="polite">Checking the recorder…</p>
+<p id="status" aria-live="polite">Checking the recorder…</p><p id="checked"></p>
 <main><div><canvas id="chart" width="1160" height="480" aria-label="Current ES two-minute candles"></canvas><p id="levels"></p></div>
 <aside><h2>Day levels</h2><p id="gex"></p><ul id="level-rail"></ul><h2>Rook · Walk the day</h2>
 <details open><summary>Premarket</summary>Open versus prior value, overnight shape, and levels.</details>
@@ -65,12 +65,18 @@ function showCommentary(items){
   }));
   document.getElementById('notes-status').textContent=items.length?'':'No recorded notes for this session yet.';
 }
+let timer, busy=false;
 async function refresh(){
-  if(!document.hidden){
+  if(document.hidden || busy)return;
+  busy=true;
+  clearTimeout(timer);
+  {
     try{
-      const res=await fetch('/api/live/bars',{cache:'no-store'});
+      const res=await fetch('/api/live/bars',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+      if(res.status===401){location.replace('/login');return;}
       if(!res.ok)throw Error();
       const {bars,state,levels,commentary,open_card,gex}=await res.json();
+      document.getElementById('checked').textContent='Feed checked '+new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York'})+' ET · two-minute bars';
       draw(bars,levels);
       showCommentary(commentary);
       const hasWalls=levels.some(l=>['call wall','put wall','flip'].includes(l.name));
@@ -81,10 +87,16 @@ async function refresh(){
       statusNode.textContent=bars.length
         ? (state==='current'?'Latest bar: ':'Stale · Latest bar: ')+new Date(bars.at(-1).time).toLocaleString('en-US',{timeZone:'America/New_York'})+' ET · '+price(bars.at(-1).close)
         : 'No current-day bars from the recorder yet.';
-    }catch{statusNode.textContent='Recorder unavailable or session expired. Refresh or sign in again.';}
+    }catch{document.getElementById('checked').textContent='Feed temporarily unavailable · retrying automatically';}
+    finally {
+      busy=false;
+      if(!document.hidden)timer=setTimeout(refresh,15000);
+    }
   }
-  setTimeout(refresh,15000);
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else refresh();});
+window.addEventListener('focus',refresh);
+window.addEventListener('pageshow',event=>{if(event.persisted)refresh();});
 refresh();
 </script>
 </html>
