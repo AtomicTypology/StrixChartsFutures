@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook · Live</title>
+<style>
+body{background:#0b0e13;color:#e5ebf5;font:14px system-ui;margin:20px}nav{display:flex;gap:12px;margin-bottom:14px}nav a{padding:6px 10px;border:1px solid #344357;border-radius:5px;color:#a6b4c9;text-decoration:none}nav [aria-current]{color:#70ddd1;border-color:#70ddd1}h1{font-size:23px}p{color:#a6b4c9}canvas{width:100%;height:auto;background:#101722}
+</style>
+<nav aria-label="Mode"><a href="/live" aria-current="page">Live</a><a href="/">Replay</a></nav>
+<h1>Rook / ES · Live</h1>
+<p id="status" aria-live="polite">Checking the recorder…</p>
+<canvas id="chart" width="1160" height="480" aria-label="Current ES two-minute candles"></canvas>
+<p>Two-minute recorder bars. Best bid/ask, depth heatmap, and DOM are unavailable in this view.</p>
+<script>
+const statusNode=document.getElementById('status'), cv=document.getElementById('chart'), c=cv.getContext('2d');
+const price=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+function draw(bars){
+  c.clearRect(0,0,cv.width,cv.height);
+  if(!bars.length)return;
+  const min=Math.min(...bars.map(b=>b.low))-.25,max=Math.max(...bars.map(b=>b.high))+.25;
+  const left=20,right=1060,top=20,bottom=440,dx=(right-left)/Math.max(bars.length,10);
+  const y=p=>top+(max-p)/(max-min)*(bottom-top);
+  c.font='13px monospace';
+  for(let i=0;i<=6;i++){
+    const p=min+(max-min)*i/6, py=y(p);
+    c.strokeStyle='#283447';c.beginPath();c.moveTo(left,py);c.lineTo(right,py);c.stroke();
+    c.fillStyle='#a6b4c9';c.fillText(price(p),right+12,py+4);
+  }
+  for(const [i,b] of bars.entries()){
+    const x=left+dx*(i+.5), color=b.close>=b.open?'#64d5c1':'#ef7884';
+    c.strokeStyle=color;c.beginPath();c.moveTo(x,y(b.high));c.lineTo(x,y(b.low));c.stroke();
+    c.fillStyle=color;const w=Math.max(1,Math.min(15,dx*.63));
+    c.fillRect(x-w/2,Math.min(y(b.open),y(b.close)),w,Math.max(1,Math.abs(y(b.open)-y(b.close))));
+  }
+}
+async function refresh(){
+  if(!document.hidden){
+    try{
+      const res=await fetch('/api/live/bars',{cache:'no-store'});
+      if(!res.ok)throw Error();
+      const {bars,state}=await res.json();
+      draw(bars);
+      statusNode.textContent=bars.length
+        ? (state==='current'?'Latest bar: ':'Stale · Latest bar: ')+new Date(bars.at(-1).time).toLocaleString('en-US',{timeZone:'America/New_York'})+' ET · '+price(bars.at(-1).close)
+        : 'No current-day bars from the recorder yet.';
+    }catch{statusNode.textContent='Recorder unavailable or session expired. Refresh or sign in again.';}
+  }
+  setTimeout(refresh,15000);
+}
+refresh();
+</script>
+</html>

@@ -3,13 +3,18 @@ import argparse
 import base64
 import gzip
 import io
+import json
+import math
 import hashlib
 import hmac
 import os
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
 import time
+from threading import Lock, Thread
+from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
@@ -24,7 +29,63 @@ MAX_AGE = 3600
 MAX_REPLAY_BYTES = 25 * 1024 * 1024
 
 
-def create_handler(replay, access_key, secure):
+MODE_NAV = b"""<nav aria-label="Mode" style="display:flex;gap:12px;margin:0 0 12px">
+<a href="/live" style="color:#a6b4c9">Live</a><a href="/" aria-current="page" style="color:#70ddd1">Replay</a></nav>"""
+LIVE_FIELDS = ("open", "high", "low", "close")
+
+
+def recorder_bars(payload, now):
+    """Return only current ET-day market bars. Never relay events or account fields."""
+    day = now.astimezone(ZoneInfo("America/New_York")).date()
+    by_time = {}
+    for row in payload.get("bars", []):
+        try:
+            dt = datetime.fromisoformat(str(row["time"]))
+            prices = {key: float(row[key]) for key in LIVE_FIELDS}
+        except (KeyError, TypeError, ValueError):
+            continue
+        if dt.tzinfo is None or dt > now or dt.astimezone(ZoneInfo("America/New_York")).date() != day:
+            continue
+        if not all(math.isfinite(value) and value > 0 for value in prices.values()):
+            continue
+        if not prices["low"] <= min(prices["open"], prices["close"]) <= max(prices["open"], prices["close"]) <= prices["high"]:
+            continue
+        by_time[dt] = {"time": dt.astimezone(UTC).isoformat(), **prices}
+    times = sorted(by_time)[-180:]
+    state = "waiting" if not times else ("current" if (now - times[-1]).total_seconds() <= 180 else "stale")
+    return {"state": state, "bars": [by_time[stamp] for stamp in times]}
+
+
+class RecorderView:
+    def __init__(self, url):
+        self.url = url
+        self.lock = Lock()
+        self.checked = -60
+        self.result = None
+
+    def read(self):
+        with self.lock:
+            if time.monotonic() - self.checked < 15:
+                return self.result
+            try:
+                with build_opener(NoRedirect()).open(self.url, timeout=5) as response:
+                    payload = json.loads(response.read(4 * 1024 * 1024 + 1))
+                self.result = recorder_bars(payload, datetime.now(UTC))
+            except (OSError, ValueError, TypeError, AttributeError):
+                self.result = None
+            self.checked = time.monotonic()
+            return self.result
+
+    def probe(self):
+        result = self.read()
+        bars = result["bars"] if result else []
+        print("Rook live feed:", (result or {}).get("state", "unavailable"),
+              "current-day bars:", len(bars), "last:", bars[-1]["time"] if bars else "none", flush=True)
+
+
+def create_handler(replay, access_key, secure, recorder=None):
+    replay = replay.replace(b"<h1>", MODE_NAV+b"<h1>", 1) if recorder else replay
+    live_page = Path(__file__).with_name("live_replay.html").read_bytes() if recorder else b""
     secret = secrets.token_bytes(32)
     cookie_flags = "; Path=/; HttpOnly; SameSite=Strict" + ("; Secure" if secure else "")
 
@@ -44,16 +105,16 @@ def create_handler(replay, access_key, secure):
                         and hmac.compare_digest(digest, signature(expiry)))
             return False
 
-        def reply(self, code, body=b"", *, redirect=None, cookie=None, html=False):
+        def reply(self, code, body=b"", *, redirect=None, cookie=None, html=False, as_json=False):
             self.send_response(code)
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Type", "text/html; charset=utf-8" if html else "text/plain; charset=utf-8")
+            self.send_header("Content-Type", "text/html; charset=utf-8" if html else ("application/json" if as_json else "text/plain; charset=utf-8"))
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy",
-                             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+                             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; connect-src 'self'")
             if redirect:
                 self.send_header("Location", redirect)
             if cookie:
@@ -67,11 +128,24 @@ def create_handler(replay, access_key, secure):
                 self.reply(200, b"ok")
             elif self.path == "/login":
                 self.reply(200, LOGIN, html=True)
-            elif self.path == "/":
-                if self.authenticated():
+            elif self.path in ("/", "/live", "/api/live/bars"):
+                if not self.authenticated():
+                    if self.path == "/api/live/bars":
+                        self.reply(401, b'{"state":"unauthorized"}', as_json=True)
+                    else:
+                        self.reply(303, redirect="/login")
+                elif self.path == "/":
                     self.reply(200, replay, html=True)
+                elif self.path == "/live" and recorder:
+                    self.reply(200, live_page, html=True)
+                elif self.path == "/api/live/bars" and recorder:
+                    result = recorder.read()
+                    if result is None:
+                        self.reply(503, b'{"state":"unavailable"}', as_json=True)
+                    else:
+                        self.reply(200, json.dumps(result).encode(), as_json=True)
                 else:
-                    self.reply(303, redirect="/login")
+                    self.reply(404, b"Live view unavailable")
             else:
                 self.reply(404, b"Not found")
 
@@ -157,8 +231,14 @@ def main():
         replay = load_replay(args.replay, os.environ.get("ROOK_REPLAY_URL"), os.environ.get("ROOK_REPLAY_SHA256"))
     except ValueError as error:
         parser.error(str(error))
+    live_url = os.environ.get("ROOK_LIVE_FEED_URL")
+    if live_url and urlsplit(live_url).scheme != "https":
+        parser.error("ROOK_LIVE_FEED_URL must use HTTPS")
+    recorder = RecorderView(live_url) if live_url else None
     server = ThreadingHTTPServer((args.host, args.port),
-                                 create_handler(replay, access_key, not args.localhost_http))
+                                 create_handler(replay, access_key, not args.localhost_http, recorder))
+    if recorder:
+        Thread(target=recorder.probe, daemon=True).start()
     print(f"Rook replay listening on port {server.server_port}", flush=True)
     with server:
         server.serve_forever()
