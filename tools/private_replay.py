@@ -15,7 +15,7 @@ import secrets
 import time
 from threading import Lock, Thread
 from zoneinfo import ZoneInfo
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 LOGIN = b"""<!doctype html><html lang="en"><meta charset="utf-8">
@@ -58,9 +58,34 @@ def recorder_bars(payload, now):
         if not prices["low"] <= min(prices["open"], prices["close"]) <= max(prices["open"], prices["close"]) <= prices["high"]:
             continue
         by_time[dt] = {"time": dt.astimezone(UTC).isoformat(), **prices}
-    times = sorted(by_time)[-180:]
+    all_times = sorted(by_time)
+    overnight = [by_time[t] for t in all_times if
+                 (t.astimezone(eastern).date() < day or
+                  (t.astimezone(eastern).hour, t.astimezone(eastern).minute) < (9, 30))]
+    levels = []
+    if overnight:
+        levels = [{"name": "Overnight high", "price": max(b["high"] for b in overnight)},
+                  {"name": "Overnight low", "price": min(b["low"] for b in overnight)}]
+    opening = next((by_time[t] for t in all_times if t.astimezone(eastern).strftime("%H:%M") == "09:30"), None)
+    if opening:
+        levels.append({"name": "NY open", "price": opening["open"]})
+    commentary = []
+    for item in payload.get("events", [])[-100:]:
+        if not isinstance(item, dict) or item.get("kind") not in {"agent", "plan_engine", "flow", "jev", "lean_engine"}:
+            continue
+        try:
+            stamp = datetime.fromisoformat(str(item["time"]))
+        except (KeyError, ValueError):
+            continue
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=eastern)
+        note = item.get("text")
+        if isinstance(note, str) and note.strip() and stamp <= now and session_day(stamp) == day:
+            commentary.append({"time": stamp.isoformat(), "kind": item["kind"], "text": note[:300]})
+    times = all_times[-180:]
     state = "waiting" if not times else ("current" if (now - times[-1]).total_seconds() <= 180 else "stale")
-    return {"state": state, "bars": [by_time[stamp] for stamp in times]}
+    return {"state": state, "day": str(day), "bars": [by_time[stamp] for stamp in times],
+            "levels": levels, "commentary": commentary[-7:]}
 
 
 class RecorderView:
@@ -69,6 +94,7 @@ class RecorderView:
         self.lock = Lock()
         self.checked = -60
         self.result = None
+        self.open_card = None
 
     def read(self):
         with self.lock:
@@ -78,6 +104,19 @@ class RecorderView:
                 with build_opener(NoRedirect()).open(self.url, timeout=5) as response:
                     payload = json.loads(response.read(4 * 1024 * 1024 + 1))
                 self.result = recorder_bars(payload, datetime.now(UTC))
+                if not self.open_card or self.open_card.get("day") != self.result["day"] or not self.open_card.get("written"):
+                    try:
+                        with build_opener(NoRedirect()).open(urljoin(self.url, "/live/open_card"), timeout=3) as response:
+                            self.open_card = json.loads(response.read(65536))
+                    except (OSError, ValueError):
+                        self.open_card = None
+                if isinstance(self.open_card, dict) and self.open_card.get("day") == self.result["day"] and self.open_card.get("written"):
+                    for level in self.open_card.get("levels", []):
+                        if (isinstance(level, dict) and level.get("name") in
+                            {"prior POC", "prior VAH", "prior VAL", "overnight VWAP", "6:00-9:30 high", "6:00-9:30 low"}
+                            and isinstance(level.get("price"), (float, int)) and 0 < level["price"] < 1e7):
+                            self.result["levels"].append({"name": level["name"], "price": level["price"]})
+                    self.result["open_card"] = True
             except (OSError, ValueError, TypeError, AttributeError):
                 self.result = None
             self.checked = time.monotonic()
@@ -87,7 +126,8 @@ class RecorderView:
         result = self.read()
         bars = result["bars"] if result else []
         print("Rook live feed:", (result or {}).get("state", "unavailable"),
-              "current-day bars:", len(bars), "last:", bars[-1]["time"] if bars else "none", flush=True)
+              "current-day bars:", len(bars), "last:", bars[-1]["time"] if bars else "none",
+              "levels:", len((result or {}).get("levels", [])), flush=True)
 
 
 def create_handler(replay, access_key, secure, recorder=None):
