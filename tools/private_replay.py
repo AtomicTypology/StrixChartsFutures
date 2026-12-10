@@ -8,7 +8,7 @@ import math
 import hashlib
 import hmac
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
@@ -36,7 +36,12 @@ LIVE_FIELDS = ("open", "high", "low", "close")
 
 def recorder_bars(payload, now):
     """Return only current ET-day market bars. Never relay events or account fields."""
-    day = now.astimezone(ZoneInfo("America/New_York")).date()
+    eastern = ZoneInfo("America/New_York")
+    def session_day(stamp):
+        local = stamp.astimezone(eastern)
+        return local.date() + timedelta(days=local.hour >= 18)
+
+    day = session_day(now)
     by_time = {}
     for row in payload.get("bars", []):
         try:
@@ -44,7 +49,9 @@ def recorder_bars(payload, now):
             prices = {key: float(row[key]) for key in LIVE_FIELDS}
         except (KeyError, TypeError, ValueError):
             continue
-        if dt.tzinfo is None or dt > now or dt.astimezone(ZoneInfo("America/New_York")).date() != day:
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=eastern)  # SessionTape serializes Eastern wall time.
+        if dt > now or session_day(dt) != day:
             continue
         if not all(math.isfinite(value) and value > 0 for value in prices.values()):
             continue
