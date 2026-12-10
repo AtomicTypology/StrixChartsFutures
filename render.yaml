@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: strix-rook-replay
+    runtime: python
+    plan: free
+    branch: main
+    autoDeployTrigger: off
+    buildCommand: python -m py_compile tools/private_replay.py
+    startCommand: python tools/private_replay.py --host 0.0.0.0
+    healthCheckPath: /healthz
+    envVars:
+      - key: ROOK_REPLAY_ACCESS_KEY
+        generateValue: true
+      - key: ROOK_REPLAY_URL
+        sync: false
+      - key: ROOK_REPLAY_SHA256
+        sync: false
