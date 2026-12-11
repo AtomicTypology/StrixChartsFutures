@@ -1,6 +1,7 @@
 """Single-user private replay server. Put it behind HTTPS for remote use."""
 import argparse
 import base64
+import csv
 import gzip
 import io
 import json
@@ -16,7 +17,7 @@ import time
 from threading import Lock, Thread
 from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, urljoin, urlsplit
-from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 LOGIN = b"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -88,6 +89,86 @@ def recorder_bars(payload, now):
             "levels": levels, "commentary": commentary[-7:]}
 
 
+VIX_HISTORY_URL = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+ES_HISTORY_URL = "https://query1.finance.yahoo.com/v8/finance/chart/ES%3DF?interval=1d&range=1mo"
+
+
+def expected_move(vix_csv, es_chart, day):
+    """Match completed VIX and ES daily closes by date, never current-session data."""
+    target = datetime.fromisoformat(day).date()
+    closes = {}
+    for row in csv.DictReader(io.StringIO(vix_csv)):
+        try:
+            date = datetime.strptime(row["DATE"], "%m/%d/%Y").date()
+            value = float(row["CLOSE"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if date < target and math.isfinite(value) and value > 0:
+            closes[date] = value
+    if not closes:
+        raise ValueError("Prior VIX close unavailable")
+    prior = max(closes)
+    if (target - prior).days > 7:
+        raise ValueError("Prior VIX close is stale")
+    result = es_chart["chart"]["result"][0]
+    es_close = None
+    latest_es_day = None
+    for stamp, value in zip(result["timestamp"], result["indicators"]["quote"][0]["close"]):
+        date = datetime.fromtimestamp(stamp, UTC).astimezone(ZoneInfo("America/New_York")).date()
+        if isinstance(value, (int, float)) and math.isfinite(value) and value > 0 and date < target:
+            latest_es_day = max(latest_es_day, date) if latest_es_day else date
+            if date == prior:
+                es_close = float(value)
+    if latest_es_day != prior:
+        raise ValueError("Waiting for matching latest completed daily closes")
+    if es_close is None:
+        raise ValueError("Matching prior ES close unavailable")
+    distance = es_close * closes[prior] / 1600
+    return {"state": "ready", "day": day, "prior_day": str(prior), "vix": closes[prior],
+            "prior_close": es_close, "percent": closes[prior] / 16, "points": distance,
+            "upper": es_close + distance, "lower": es_close - distance,
+            "source": "Cboe VIX close / Yahoo ES=F daily close",
+            "basis": "ES continuous daily close (may be settlement); approximate ES range"}
+
+
+class ExpectedMoveView:
+    """Independent refresh: a slow reference source must never stop live bars."""
+    def __init__(self):
+        self.lock = Lock()
+        self.checked = -300
+        self.result = None
+        self.pending = False
+        self.day = None
+
+    def read(self, day):
+        with self.lock:
+            if day != self.day:
+                self.day, self.result, self.checked = day, None, -300
+            if not self.pending and self.result is None and time.monotonic() - self.checked >= 300:
+                self.pending = True
+                self.checked = time.monotonic()
+                Thread(target=self.refresh, args=(day,), daemon=True).start()
+            return self.result or {"state": "pending", "day": day}
+
+    def refresh(self, day):
+        result = None
+        try:
+            opener = build_opener()  # Public reference sources can redirect to their CDN.
+            with opener.open(Request(VIX_HISTORY_URL, headers={"User-Agent": "StrixRook/1.0"}), timeout=30) as response:
+                vix = response.read(2 * 1024 * 1024).decode("utf-8-sig")
+            with opener.open(Request(ES_HISTORY_URL, headers={"User-Agent": "StrixRook/1.0"}), timeout=30) as response:
+                es = json.loads(response.read(1024 * 1024))
+            result = expected_move(vix, es, day)
+            print("VIX expected move ready:", day, "prior:", result["prior_day"],
+                  "VIX:", result["vix"], "ES close:", result["prior_close"], flush=True)
+        except (OSError, ValueError, TypeError, KeyError, IndexError):
+            pass
+        with self.lock:
+            if self.day == day and result:
+                self.result = result
+            self.pending = False
+
+
 class RecorderView:
     def __init__(self, url):
         self.url = url
@@ -96,6 +177,7 @@ class RecorderView:
         self.result = None
         self.open_card = None
         self.card_checked = -60
+        self.expected = ExpectedMoveView()
 
     def read(self):
         with self.lock:
@@ -105,6 +187,14 @@ class RecorderView:
                 with build_opener(NoRedirect()).open(self.url, timeout=5) as response:
                     payload = json.loads(response.read(4 * 1024 * 1024 + 1))
                 self.result = recorder_bars(payload, datetime.now(UTC))
+                move = self.expected.read(self.result["day"])
+                self.result["expected_move"] = move
+                if move["state"] == "ready":
+                    self.result["levels"].extend([
+                        {"name": "SMB upper", "price": move["upper"], "kind": "expected"},
+                        {"name": "Prior ES close", "price": move["prior_close"], "kind": "expected"},
+                        {"name": "SMB lower", "price": move["lower"], "kind": "expected"},
+                    ])
                 if time.monotonic() - self.card_checked >= 60 and (
                     not self.open_card or self.open_card.get("day") != self.result["day"]
                     or not self.open_card.get("written") or not self.open_card.get("gex")

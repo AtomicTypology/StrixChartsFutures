@@ -11,7 +11,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}aside{backg
 <h1>Rook / ES · Live</h1>
 <p id="status" aria-live="polite">Checking the recorder…</p><p id="checked"></p>
 <main><div><canvas id="chart" width="1160" height="480" aria-label="Current ES two-minute candles"></canvas><p id="levels"></p></div>
-<aside><h2>Day levels</h2><p id="gex"></p><ul id="level-rail"></ul><h2>Rook · Walk the day</h2>
+<aside><h2>VIX · Expected move</h2><p id="expected-move">Loading prior-session closes…</p><label><input id="fit-expected" type="checkbox" checked> Fit expected range on chart</label><p id="expected-source" style="font-size:12px"></p><h2>Day levels</h2><p id="gex"></p><ul id="level-rail"></ul><h2>Rook · Walk the day</h2>
 <details open><summary>Premarket</summary>Open versus prior value, overnight shape, and levels.</details>
 <details><summary>Opening</summary>Follow price, delta, and whether an attempted break holds. Log absorption only when the tape and level behavior support it.</details>
 <details><summary>First trade</summary>Record TAKE, WAIT, or SKIP with the named level and the evidence available then.</details>
@@ -23,10 +23,16 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}aside{backg
 <script>
 const statusNode=document.getElementById('status'), cv=document.getElementById('chart'), c=cv.getContext('2d');
 const price=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+let lastBars=[], lastLevels=[];
+const fitExpected=document.getElementById('fit-expected');
+try{fitExpected.checked=localStorage.getItem('rook-fit-expected')!=='false';}catch{}
+fitExpected.addEventListener('change',()=>{try{localStorage.setItem('rook-fit-expected',String(fitExpected.checked));}catch{}draw(lastBars,lastLevels);});
 function draw(bars,levels){
+  lastBars=bars;lastLevels=levels;
   c.clearRect(0,0,cv.width,cv.height);
-  if(!bars.length)return;
-  const min=Math.min(...bars.map(b=>b.low))-.25,max=Math.max(...bars.map(b=>b.high))+.25;
+  const bounds=fitExpected.checked?levels.filter(l=>l.kind==='expected').map(l=>l.price):[];
+  if(!bars.length&&!bounds.length)return;
+  const min=Math.min(...bars.map(b=>b.low),...bounds)-.25,max=Math.max(...bars.map(b=>b.high),...bounds)+.25;
   const left=20,right=1060,top=20,bottom=440,dx=(right-left)/Math.max(bars.length,10);
   const y=p=>top+(max-p)/(max-min)*(bottom-top);
   c.font='13px monospace';
@@ -44,6 +50,7 @@ function draw(bars,levels){
   const levelRail=document.getElementById('level-rail');
   levelRail.replaceChildren(...levels.slice().sort((a,b)=>b.price-a.price).map(l=>{
     const li=document.createElement('li');
+    if(l.kind==='expected')li.style.color='#70ddd1';
     li.textContent=(l.price>max?'↑ ':l.price<min?'↓ ':'')+l.name+' '+price(l.price);
     return li;
   }));
@@ -51,10 +58,23 @@ function draw(bars,levels){
   shown.forEach((l,i)=>l.labelY=Math.max(l.y,i?shown[i-1].labelY+14:top));
   for(let i=shown.length-1;i>=0;i--) shown[i].labelY=Math.min(shown[i].labelY,i+1<shown.length?shown[i+1].labelY-14:bottom);
   for(const l of shown){
-    c.strokeStyle='#e9bd66';c.setLineDash([3,5]);c.beginPath();c.moveTo(left,l.y);c.lineTo(right,l.y);c.stroke();
-    c.setLineDash([]);c.fillStyle='#e9bd66';c.beginPath();c.arc(right,l.y,3,0,Math.PI*2);c.fill();
+    const shade=l.kind==='expected'?'#70ddd1':'#e9bd66';
+    c.strokeStyle=shade;c.setLineDash(l.kind==='expected'?[8,4]:[3,5]);c.beginPath();c.moveTo(left,l.y);c.lineTo(right,l.y);c.stroke();
+    c.setLineDash([]);c.fillStyle=shade;c.beginPath();c.arc(right,l.y,3,0,Math.PI*2);c.fill();
     c.fillText(l.name.replace('overnight','ON').replace('Overnight','ON').replace('prior ','P '),right+8,l.labelY-5);
   }
+}
+function showExpected(move,bars){
+  const node=document.getElementById('expected-move'),source=document.getElementById('expected-source');
+  if(!move||move.state!=='ready'){
+    node.textContent='Prior-session VIX / ES close pending · retrying automatically';
+    source.textContent='No estimated levels until both closing prices are available.';
+    return;
+  }
+  const used=bars.length?Math.abs(bars.at(-1).close-move.prior_close)/move.points*100:null;
+  node.textContent='VIX '+move.vix.toFixed(2)+' ÷ 16 = ±'+move.percent.toFixed(2)+'% · ±'+price(move.points)+' points. '+
+    'Upper '+price(move.upper)+' · Lower '+price(move.lower)+(used===null?'':' · Current distance from prior close: '+used.toFixed(0)+'% of expected move.');
+  source.textContent=move.prior_day+' closes · '+move.source+'. '+move.basis+'. Fixed for this session; not a separate overnight volatility forecast.';
 }
 function showCommentary(items){
   const list=document.getElementById('commentary');
@@ -75,9 +95,10 @@ async function refresh(){
       const res=await fetch('/api/live/bars',{cache:'no-store',signal:AbortSignal.timeout(10000)});
       if(res.status===401){location.replace('/login');return;}
       if(!res.ok)throw Error();
-      const {bars,state,levels,commentary,open_card,gex}=await res.json();
+      const {bars,state,levels,commentary,open_card,gex,expected_move}=await res.json();
       document.getElementById('checked').textContent='Feed checked '+new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York'})+' ET · two-minute bars';
       draw(bars,levels);
+      showExpected(expected_move,bars);
       showCommentary(commentary);
       const hasWalls=levels.some(l=>['call wall','put wall','flip'].includes(l.name));
       document.getElementById('gex').textContent=gex
