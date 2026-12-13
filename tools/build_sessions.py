@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import sys
+import re
 from rook_view import Timeline
 
 
@@ -20,17 +21,30 @@ def build(root, day):
     def close(t):
         return (datetime.fromisoformat(t) + timedelta(minutes=2)).strftime("%H:%M:%S")
     simulated = []
-    for t in trades:
+    for number, t in enumerate(trades, 1):
+        moves = []
+        for move in t["stops"]:
+            match = re.fullmatch(r"(\d\d:\d\d) -> ([-\d.]+) \((.*)\)", move)
+            if not match:
+                raise ValueError("Unexpected replay stop format")
+            at, value, why = match.groups()
+            moves.append(dict(time=close(day+"T"+at), price=float(value), reason=why))
         for action, time, price in [("ENTRY", t["time"], t["price"]), ("EXIT", t["exit_time"], t["exit"])]:
-            simulated.append(dict(time=close(time), decision=action, setup=t["kind"], side=t["side"],
+            simulated.append(dict(time=close(time), decision=action, setup=t["kind"], number=number, side=t["side"],
                                   price=price, reason=t["name"] if action == "ENTRY" else t["why"],
                                   profile_context=t.get("profile_context") if action == "ENTRY" else None))
+        simulated[-2].update(stop=t["stop"], moves=moves)
+        simulated[-1].update(pts=t["pts"])
     for n in notes:
         simulated.append(dict(time=close(n["time"]), decision=n["what"].upper(), reason=n.get("text"), side=n.get("side")))
     recorded = Timeline().merge(rook)["events"]
     for e in recorded:
         e["time"] = e["time"][11:19]
-    rows = [[close(b["t"]), b["o"], b["h"], b["l"], b["c"], b["delta"]] for b in bars
+        if e["decision"] == "ENTRY":
+            call = next((c for c in rook.get("calls", []) if c.get("setup")==e["setup"]
+                         and c.get("time")==e["time"] and c.get("decision")=="TAKE"), {})
+            e.update(reason=call.get("reason"), planned_distance=call.get("stop_pts"))
+    rows = [[close(b["t"]), b["o"], b["h"], b["l"], b["c"], b["delta"], b["v"]] for b in bars
             if day+"T09:30" <= b["t"] < day+"T16:00"]
     return dict(bars=rows, recorded=recorded, through=eng["fed_through"][11:16],
                 simulated=sorted(simulated, key=lambda e:e["time"]))
