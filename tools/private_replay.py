@@ -19,6 +19,11 @@ from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+if __package__:
+    from .rook_view import RookReader
+else:
+    from rook_view import RookReader
+
 LOGIN = b"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rook replay sign in</title><h1>Rook replay</h1>
@@ -31,7 +36,7 @@ MAX_REPLAY_BYTES = 25 * 1024 * 1024
 
 
 MODE_NAV = b"""<nav aria-label="Mode" style="display:flex;gap:12px;margin:0 0 12px">
-<a href="/live" style="color:#a6b4c9">Live</a><a href="/" aria-current="page" style="color:#70ddd1">Replay</a></nav>"""
+<a href="/live" style="color:#a6b4c9">Live</a><a href="/" aria-current="page" style="color:#70ddd1">Original replay - rules unverified</a></nav>"""
 LIVE_FIELDS = ("open", "high", "low", "close")
 
 
@@ -171,6 +176,7 @@ class ExpectedMoveView:
 
 class RecorderView:
     def __init__(self, url):
+        self.rook = RookReader(url, build_opener(NoRedirect()))
         self.url = url
         self.lock = Lock()
         self.checked = -60
@@ -234,10 +240,18 @@ class RecorderView:
 
 
 def create_handler(replay, access_key, secure, recorder=None):
+    sessions_file = os.getenv("ROOK_SESSIONS_HTML")
+    sessions = Path(sessions_file).read_bytes() if sessions_file else None
     replay = replay.replace(b"<h1>", MODE_NAV+b"<h1>", 1) if recorder else replay
     live_page = Path(__file__).with_name("live_replay.html").read_bytes() if recorder else b""
     secret = secrets.token_bytes(32)
     cookie_flags = "; Path=/; HttpOnly; SameSite=Strict" + ("; Secure" if secure else "")
+
+    if sessions:
+        link = b'<a href="/sessions">Session comparison</a>'
+        live_page = live_page.replace(b"</nav>", link+b"</nav>", 1)
+        replay = replay.replace(b"</nav>", link+b"</nav>", 1)
+        sessions = sessions.replace(b"<header>", MODE_NAV+b"<header>", 1)
 
     def signature(value):
         return hmac.digest(secret, value.encode("ascii"), "sha256").hex()
@@ -278,12 +292,16 @@ def create_handler(replay, access_key, secure, recorder=None):
                 self.reply(200, b"ok")
             elif self.path == "/login":
                 self.reply(200, LOGIN, html=True)
-            elif self.path in ("/", "/live", "/api/live/bars"):
+            elif self.path in ("/", "/live", "/sessions", "/api/live/rook", "/api/live/bars"):
                 if not self.authenticated():
-                    if self.path == "/api/live/bars":
+                    if self.path.startswith("/api/"):
                         self.reply(401, b'{"state":"unauthorized"}', as_json=True)
                     else:
                         self.reply(303, redirect="/login")
+                elif self.path == "/sessions" and sessions:
+                    self.reply(200, sessions, html=True)
+                elif self.path == "/api/live/rook" and recorder:
+                    self.reply(200, json.dumps(recorder.rook.read()).encode(), as_json=True)
                 elif self.path == "/":
                     self.reply(200, replay, html=True)
                 elif self.path == "/live" and recorder:
@@ -388,6 +406,7 @@ def main():
     server = ThreadingHTTPServer((args.host, args.port),
                                  create_handler(replay, access_key, not args.localhost_http, recorder))
     if recorder:
+        Thread(target=recorder.rook.run, daemon=True).start()
         Thread(target=recorder.probe, daemon=True).start()
     print(f"Rook replay listening on port {server.server_port}", flush=True)
     with server:

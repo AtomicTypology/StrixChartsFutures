@@ -1,0 +1,11 @@
+# Rook session comparison
+
+The private server reads the existing feed origin's /live/rook endpoint by GET every 15 seconds, backing off on errors. Only the projected session is held in memory. A restart loses earlier observations beyond Rook's rolling window. The events are recorded decisions and trades. The view cannot infer every unreported VT or RSI candidate or confirm broker fills.
+
+Build a private file outside both repositories using a local Rook checkout with its saved session inputs.
+
+    python tools/build_sessions.py /path/to/rook YYYY-MM-DD YYYY-MM-DD -o /private/review.html
+
+Supply --flow /private/projectx_flow and --contract CONTRACT_ID for days on the same verified ES contract. Each day directory needs depth.jsonl.gz and quotes.jsonl.gz in recorder format. Verify that the contract matches the bar source before building. Only type 1/2 multi-level data after a reset is used. A gap over three seconds requires a new reset. Each displayed sample needs fresh best-quote agreement. This is a two-minute close sample, not a tick-by-tick reconstruction. Top-of-book data alone cannot qualify. Other archive formats require separate adapters.
+
+The offline page includes private session data. Keep it outside Git. Open the file directly or configure ROOK_SESSIONS_HTML to its trusted server-side path for the authenticated /sessions route. The original replay remains at /. The comparison uses the local daily replay engine with profile_advisory enabled and no fill synchronization to recorded trades. Historical snapshots are limited to the events available when captured. The simulation uses the saved bars and gamma. Depth is observational only.
