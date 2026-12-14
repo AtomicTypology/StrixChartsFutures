@@ -5,6 +5,7 @@ data/
 
 # Python
 .venv/
+.venv-l2/
 __pycache__/
 *.pyc
 .tools/
