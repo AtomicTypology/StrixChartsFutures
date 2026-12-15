@@ -1,5 +1,12 @@
 # Rook session comparison
 
+## Where changes belong
+
+- [StrixChartsFutures](https://github.com/AtomicTypology/StrixChartsFutures/blob/main/docs/rook-session-comparison.md) owns the charting package, new liquidity heatmaps, DOM, replay controls and visual overlays. Its Render service, `strix-rook-replay`, serves the read-only chart and replay.
+- [AtomicAutomatic-Shell](https://github.com/promptcreative/atomicautomatic-shell/blob/main/docs/knowledge/STRIX_ROOK_LIVE_HANDOFF.md) owns trading methodology, signal definitions, strategy tests, trade management and execution. Its Render service, `atomicautomatic`, provides Rook status at `/live/rook` and the separate `/today` board.
+
+For a feature that spans both repositories, define and test the rule in AtomicAutomatic-Shell. Document the shared fields, timestamps and units in both places. Strix displays the result and labels simulations separately. For example, Rook determines when an exhaustion condition fires and Strix marks it on the heatmap. Strix must remain read-only and independent of the order path.
+
 The private server reads the existing feed origin's /live/rook endpoint by GET every 15 seconds, backing off on errors. Only the projected session is held in memory. A restart loses earlier observations beyond Rook's rolling window. The events are recorded decisions and trades. The view cannot infer every unreported VT or RSI candidate or confirm broker fills.
 
 Build a private file outside both repositories using a local Rook checkout with its saved session inputs.
