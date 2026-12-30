@@ -22,3 +22,11 @@ The offline page includes private session data. Keep it outside Git. Open the fi
 The comparison opens in Review, fitted to the trades. Select a card to focus the chart or select Full day for all bars. The left list and right detail panel scroll independently. Wheel zooms the time axis, dragging pans the chart, and dragging the price scale changes the vertical zoom. Follow resumes automatic scrolling.
 
 Replay from 3 bars before entry sets the clock six minutes before entry on a continuous two-minute tape. Press Play to advance. Walk forward starts from the first close. Only events at or before the displayed close are visible in playback. Review restores completed outcomes. Open P&L uses bar closes. Best and worst excursions exclude the entry and exit bars' extremes because the sequence of executions within those bars is unknown. The historical snapshot can include a planned stop distance without actual stop changes. The simulation displays initial and adjusted stops from the engine. All time labels use New York time.
+
+## Compact live view
+
+The authenticated `/live` page keeps the chart and seven-step guide together. The Replay link opens the original separate `/` route. The optional private comparison remains at `/sessions`. No replay data is bundled with the live view.
+
+The highlight describes available records. A reported position opens management, otherwise the last non-shadow call opens entry review and a recorded exit opens exit review. The guide leaves the highlight unset on missing, stale, disconnected or incomplete activity. Manual expansion only changes the view. No step number, prospective branch, fill confirmation or strategy decision is generated for Rook.
+
+The current bar projection contains two-minute OHLC only. Keep the simulated volume profile, developing POC and hypothetical watch commentary out of the live page unless supplied by verified data. Maintain distinct feed and Rook timestamps.
