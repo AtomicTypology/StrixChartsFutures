@@ -19,27 +19,47 @@ small,.sub{font-size:12px;color:var(--muted)}.bar{justify-content:space-between}
 @media(max-width:1100px){main{grid-template-columns:202px minmax(0,1fr) 231px}aside{padding:9px}header span{display:none}}
 @media(max-width:880px){main{display:flex;flex-direction:column;height:auto}section{order:-1;min-height:570px}aside{max-height:470px}header,footer{padding:10px}footer{position:sticky;bottom:0}select{max-width:100%}#seek{order:5;flex-basis:100%}}
 #marks{margin-top:12px;color:#b4c5d9;font-size:12px}summary{cursor:pointer;color:#79dbc9}#marks table{width:100%;text-align:right;border-collapse:collapse}td,th{padding:4px 0;border-bottom:1px solid var(--line)}
+
+/*TREE_STYLE*/
+body{--line:#2a2c36;--mint:#56dfb0;--soft:#abb1c2;background:#0b0c10;max-width:1660px;margin:auto;padding:0 2vw}
+header,footer{padding:10px 0;background:#0b0c10}
+main{background:transparent;gap:14px;margin-top:12px}
+@media(min-width:881px){main{grid-template-columns:minmax(0,1fr) minmax(328px,30%)}}
+section,aside{background:#13151b;border:1px solid var(--line);border-radius:14px;padding:15px}
+button,select,.card{background:#1d1f29;border-color:#393d49}
+#tree summary{color:#d8dae3}#tree [aria-current] summary,.evidence{color:var(--mint)}
+.evidence{font-size:12px;overflow-wrap:anywhere}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+#levels{margin:8px 0;gap:6px}#levels span{font:12px monospace;padding:6px;background:#24252c;border-radius:5px}
+#events{max-height:200px;overflow:auto}#marks{margin-left:0}
+@media(max-width:880px){section{min-height:690px}aside{max-height:none}footer{z-index:1}}
 </style>
 <header><b>STRIX</b><span>ES &nbsp; / &nbsp; Trade replay</span>
 <select id="day" aria-label="Session"></select>
-<select id="mode" aria-label="Trade source"><option value="simulated">Current Rook v10 · Simulation</option><option value="recorded">Actual historical trades</option></select>
+<select id="mode" aria-label="Trade source"><option value="simulated">Rook v10 · Simulation</option><option value="recorded">Recorded events</option></select>
 <div class="row"><button id="review">Review</button><button id="walk">Walk forward</button></div></header>
-<main><aside><div class="bar"><h2>Trades</h2><b id="total"></b></div>
-<div id="filters" class="row"></div><div id="cards"></div><h3>Decision log · ET</h3><div id="events"></div></aside>
-<section><div class="bar"><h2>ES &nbsp; <small>2 min · ET</small></h2><div class="row">
+<main><section><div class="bar"><h2>ES &nbsp; <small>2 min · ET</small></h2><div class="row">
 <button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="all">Full day</button><button id="fit">Fit trades</button><button id="follow">Follow</button></div></div>
 <div id="source" class="sub"></div><div id="legend" class="row"><span class="pos">▲ Long</span><span class="neg">▼ Short</span><span>× Exit</span><span class="neg">┄ Initial stop</span><span class="gold">━ Adjusted stop</span></div>
+<div class="row"><label><input id="gamma" type="checkbox" checked>ZeroGEX · SPX projected to ES</label><small id="stamp"></small></div>
+<div id="levels" class="row"></div>
 <div id="detail" class="sub"></div><div id="plot"><canvas aria-label="ES candles and trade paths with volume, Delta and cumulative Delta"></canvas></div>
 <small>Drag to pan · Scroll to zoom · Drag price scale to resize · Double-click to reset</small><div id="book" class="sub"></div></section>
-<aside><div class="bar"><h2>Trade detail</h2><span class="pill" id="status"></span></div>
+<aside><div class="bar"><h2>Decision tree</h2><span class="pill" id="progress"></span></div>
+<div id="tree"></div>
+<div class="sub">Review prompts · Highlight follows the last event at the cursor. Fills unverified.</div>
+<hr><div class="bar"><h2>Trades</h2><b id="total"></b></div>
+<div id="filters" class="row"></div><div id="cards"></div><h3>Decision log · ET</h3><div id="events"></div>
+<hr><div class="bar"><h2>Trade detail</h2><span class="pill" id="status"></span></div>
 <div id="summary"></div><div id="stats"></div><button id="focus">Replay from 3 bars before entry</button>
 <h3>Entry context</h3><div id="why"></div><h3>Management · ET</h3><div id="history"></div>
 <details id="marks"><summary>Bar-by-bar P&amp;L · estimated</summary><table><thead><tr><th>ET</th><th>Close</th><th>Points</th><th>Delta</th></tr></thead><tbody id="marksBody"></tbody></table></details>
 <p class="sub" id="method"></p></aside></main>
 <footer><button id="play">Play</button><button id="prev" aria-label="Previous bar">‹</button><button id="next" aria-label="Next bar">›</button>
 <select id="speed" aria-label="Speed"><option value="1">1×</option><option value="5">5×</option><option value="10">10×</option></select>
-<output id="clock"></output><small>09:30</small><input id="seek" aria-label="Replay cursor" type="range" min="0"><small>16:00</small><button id="event">Next event</button></footer>
+<output id="clock"></output><small id="first"></small><input id="seek" aria-label="Replay cursor" type="range" min="0"><small id="last"></small><button id="event">Next event</button></footer>
 <script>
+/*TREE*/
 const sessions=/*DATA*/{}, $=id=>document.getElementById(id), cv=document.querySelector('canvas'),ctx=cv.getContext('2d');
 const day=$('day'),mode=$('mode'),seek=$('seek'),fmt=n=>n==null?'—':Number(n).toFixed(2),pts=n=>(n>0?'+':'')+fmt(n),tone=n=>n<0?'neg':'pos',hm=t=>t.slice(0,5);
 const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5))+Number(t.slice(6)||0)/60;
@@ -55,7 +75,14 @@ for(const name of enabled){
 let bars,events,trades,cvd,now,review=true,selected,timer,follow=false,left=0,span=60,scale=1,hover=null,drag=null,shown=[],notes=[],plotWidth;
 const data=()=>sessions[day.value],sim=()=>mode.value==='simulated';
 const at=t=>{let i=bars.findIndex(b=>b[0]>=t);return i<0?bars.length:i};
+const names=['Prior POC','Call wall','Put wall','Flip'];
+const colors=['#ffcd7e','#76e2d0','#ff93a6','#c6aeff'];
+let snapshots;
 function load(){
+ mode.querySelector('[value=simulated]').disabled=data().simulated==null;
+ if(data().simulated==null)mode.value='recorded';
+ hover=null;
+
  stop();bars=data().bars;events=data()[mode.value];trades=[];let sum=0;cvd=bars.map(b=>sum+=b[5]);
  for(const e of events){
    if(e.decision==='ENTRY')trades.push({...e,id:trades.length+1,i:at(e.time),kind:tag(e.setup),sign:e.side==='long'?1:-1});
@@ -64,7 +91,12 @@ function load(){
      if(t)t.exit={...e,i:at(e.time),points:e.pts??(e.price-t.price)*t.sign};
    }
  }
- seek.max=bars.length-1;selected=null;overview()
+ snapshots=bars.map(([time])=>{
+   const row=data().gamma.findLast(r=>r[0]<=time);
+   return row && minutes(time)-minutes(row[0])<=2 ? row : [];
+ });
+ $('first').textContent=hm(bars[0][0]);$('last').textContent=hm(bars.at(-1)[0]);
+ seek.max=bars.length-1;selected=null;start(Math.min(31,bars.length-1))
 }
 function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
 function overview(){stop();review=true;now=bars.length-1;follow=false;render();fit()}
@@ -86,17 +118,33 @@ function row(parent,e,title,desc){
  const box=node(parent,'div','');node(box,'b',hm(e.time)+'  '+title);
  if(desc)node(box,'small',desc)
 }
+function updatePanel(time){
+ const e=events.findLast(e=>e.time<=time&&!e.shadow);
+ const action=e?.decision||'';
+ const step=action==='ENTRY'||action==='STOP'?5:action==='EXIT'?6:
+   /^(TAKE|WAIT|SKIP|FAILED)/.test(action)?4:0;
+ const label=action==='TAKE_FAILED'?'Failed attempt':action.replaceAll('_',' ');
+ highlight(step,e?hm(e.time)+' · '+label:'No event yet',
+   [e?.setup,e?.side,e?.reason||e?.exit_reason||e?.text].filter(Boolean).join(' · '),label.toUpperCase());
+ const [stamp,...values]=snapshots[now];
+ $('stamp').textContent=!$('gamma').checked?'Hidden':stamp?'Snapshot '+hm(stamp)+' ET':'Gamma unavailable';
+ const rail=clear('levels');
+ [data().prior_poc,...($('gamma').checked&&stamp?values:[])].forEach((v,k)=>{
+   node(rail,'span',names[k]+' '+fmt(v)).style.color=colors[k];
+ });
+}
+$('gamma').onchange=()=>render();
 function render(){
- const time=bars[now][0];seek.value=now;$('clock').textContent=hm(time)+' ET';
+ const time=bars[now][0];updatePanel(time);seek.value=now;$('clock').textContent=hm(time)+' ET';
  $('review').classList.toggle('active',review);$('walk').classList.toggle('active',!review);
- $('source').textContent=sim()?'Advisory profile · Simulated on saved bars · No broker fills':'Historical rules · Recorded through '+data().through+' ET · Snapshot may omit earlier calls';
+ $('source').textContent=sim()?'Advisory profile · Simulated on saved bars · No broker fills':'Rook snapshot through '+data().through+' ET · Earlier calls may be missing · Fills unverified';
  shown=trades.filter(t=>enabled.has(t.kind)&&t.time<=time).map(t=>({...t,exit:t.exit?.time<=time?t.exit:null,moves:(t.moves||[]).filter(m=>m.time<=time)}));
  const active=shown.find(t=>t.id===selected)??(review?shown[0]:shown.at(-1));
  selected=active?.id;
  const list=clear('cards');let sum=0;
  for(const t of shown){
    const x=t.exit,button=node(list,'button','','card'+(active===t?' selected':''));
-   const line=node(button,'div','','bar');node(line,'b',t.id+'  '+t.kind+' '+t.side.toUpperCase());node(line,'b',x?pts(x.points):'Open',x?tone(x.points):'gold');
+   const line=node(button,'div','','bar');node(line,'b',(t.shadow?'SHADOW · ':'')+t.id+'  '+t.kind+' '+t.side.toUpperCase());node(line,'b',x?pts(x.points):'Open',x?tone(x.points):'gold');
    node(button,'div',hm(t.time)+' – '+(x?hm(x.time):'…')+(t.shadow?' · Shadow':''),'sub');
    node(button,'div',fmt(t.price)+' → '+fmt(x?.price));
    node(button,'small',x?(x.exit_reason||x.reason||'Exit'): 'In progress');
@@ -164,6 +212,15 @@ function draw(){
  for(const [name,v] of [['Volume',V],['Delta',D],['CVD',C]]){line(0,v,R,v,'#273649');text(name,R+6,v+15)}
  const cy=i=>C+h-4-(cvd[i]-low)/Math.max(1,high-low)*(h-9);
  ctx.save();ctx.beginPath();ctx.rect(0,0,R,H);ctx.clip();
+ // Draw each level only over its own bar interval, never across missing snapshots.
+ ctx.save();ctx.beginPath();ctx.rect(0,T,R,B-T);ctx.clip();
+ for(let i=a;i<=b;i++){
+   const values=[data().prior_poc,...($('gamma').checked?snapshots[i].slice(1):[])];
+   values.forEach((value,k)=>{
+     if(Number.isFinite(value))line(x(i)-dx/2,y(value),x(i)+dx/2,y(value),colors[k],1.6);
+   });
+ }
+ ctx.restore();
  for(let i=a;i<=b;i++){
    const [time,o,hi,lo,c,d,vol]=bars[i],u=x(i),color=c>=o?mint:red,w=Math.max(1,Math.min(14,dx*.65));
    if((i+1)%step===0){line(u,T,u,C+h,'#172435');text(hm(time),u,H-5,grey,'center')}
@@ -248,5 +305,5 @@ function play(){
 }
 $('play').onclick=play;$('speed').onchange=()=>{if(timer){stop();play()}};
 day.onchange=mode.onchange=load;
-load();new ResizeObserver(draw).observe($('plot'));
+mode.value='recorded';load();new ResizeObserver(draw).observe($('plot'));
 </script></html>

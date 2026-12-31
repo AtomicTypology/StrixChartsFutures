@@ -30,3 +30,15 @@ The authenticated `/live` page keeps the chart and seven-step guide together. Th
 The highlight describes available records. A reported position opens management, otherwise the last non-shadow call opens entry review and a recorded exit opens exit review. The guide leaves the highlight unset on missing, stale, disconnected or incomplete activity. Manual expansion only changes the view. No step number, prospective branch, fill confirmation or strategy decision is generated for Rook.
 
 The current bar projection contains two-minute OHLC only. Keep the simulated volume profile, developing POC and hypothetical watch commentary out of the live page unless supplied by verified data. Maintain distinct feed and Rook timestamps.
+
+### Compact recorded replay
+
+From the Strix root, with the private Shell checkout beside it, run
+
+```sh
+python tools/build_sessions.py ../atomicautomatic-shell 2026-12-16 2026-12-23 --recorded-only -o ../Strix-Replay.html
+```
+
+Keep the generated HTML private. This example uses Shell 72b9720 and embeds two-minute ES candles aggregated from data/ticks_1m, the prior POC and recorded events from docs/replays/snapshots, and projected ES levels from data/zerogex. No strategy is run in recorded-only mode. The seven prompts come from the live template at build time. Walk forward restarts at the first close. Review reveals the day. The tree tracks the latest non-shadow event independent of trade filters. A recorded event does not verify a broker fill.
+
+Gamma is aligned by saved observation time in New York, at or before each close, with a two-minute age limit. Missing levels show a dash. Timing of actual delivery and historical projection basis availability are unverified. The rail follows the playback cursor. Off-scale levels remain in the rail. Rook coverage can end before price coverage.
