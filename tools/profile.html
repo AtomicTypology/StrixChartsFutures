@@ -65,7 +65,7 @@ button:hover,header button.on,#play{background:#12332b;color:var(--mint);border-
 @media(max-width:710px){#map{grid-template-columns:1fr}#chart{min-width:615px}.controls input{order:9;flex-basis:100%}header span{display:none}#pos{order:8}#layers{gap:7px}footer{flex-wrap:wrap;gap:10px}.toprow{flex-wrap:wrap}}
 </style>
 <main id=waiting hidden><section><small>ES · LIVE</small><h2>Waiting for a data feed</h2><p>No connection. Price, position and Rook decisions are unavailable.</p><button id=back>Return to replay</button></section></main>
-<main id=archive><div class=controls><select id=date aria-label="Session"></select>
+<main id=archive><div class=controls><button id=older aria-label="Earlier session" title="Earlier session">←</button><select id=date aria-label="Session"></select><button id=newer aria-label="Later session" title="Later session">→</button>
 <button id=restart title="First minute">Restart</button><button id=prev aria-label="Previous minute">‹</button><button id=play>Play</button><button id=step aria-label="Next minute">›</button>
 <select id=speed aria-label="Playback speed"><option>1×</option><option>2×</option><option>5×</option><option>10×</option></select>
 <output id=clock></output><input type=range min=1 id=seek aria-label="Replay minute">
@@ -74,7 +74,7 @@ button:hover,header button.on,#play{background:#12332b;color:var(--mint);border-
 </div><div id=gamma></div><div id=profile></div><footer id=stats></footer></section><div id=map></div>
 </div><aside><div class=toprow><h3>Decision tree</h3><span id=progress class=chip></span></div><div id=tree></div><div id=next></div><article><small>Decision history · ET</small><div id=log></div><p id=context></p></article><div id=trades></div></aside></div>
 <details id=comp><summary>Compare ES · NQ · YM</summary><div id=compare></div></details>
-<p id=note>Archived simulation · December uses Round 3 combined. August uses the August 12 walkthrough. Each step reveals one completed minute. The profile and POC estimate volume in one-point bins from each bar’s range. Shape uses 24 bins. GEX projects SPX levels onto ES. No account connection.</p></main>
+<p id=note>Archived simulation · November and December use Round 3 combined. November reference levels are calculated from saved bars. August uses the August 12 walkthrough. Each step reveals one completed minute. The profile and POC estimate volume in one-point bins from each bar’s range. Shape uses 24 bins. GEX projects SPX levels onto ES. No account connection.</p></main>
 <script>
 const sessions=/*DATA*/{};
 const views={
@@ -92,13 +92,24 @@ const money=n=>(n<0?'−$':'$')+f(Math.abs(n));
 const side=e=>e.side[0].toUpperCase()+e.side.slice(1);
 let data,session,now,markets,timer,aug;
 const date=el('date');
-for(const day in sessions)date.add(new Option(new Date(day+'T12:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}),day));
+const groups=new Map();
+for(const day in sessions){
+ const stamp=new Date(day+'T12:00Z'),month=stamp.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+ if(!groups.has(month)){
+   const group=document.createElement('optgroup');group.label=day==='2026-08-12'?'August walkthrough':month;
+   groups.set(month,group);date.append(group)
+ }
+ groups.get(month).append(new Option(stamp.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}),day))
+}
 function load(){
+ const cursor=now;
+ el('older').disabled=date.selectedIndex===date.length-1;
+ el('newer').disabled=date.selectedIndex===0;
  stop();session=sessions[date.value];aug=date.value==='2026-08-12';
  data=session.states.map((p,j)=>({...p,time:time(j),prev:session.b[j-1],o:j?session.b[j-1][3]:session.b[0][0]}));
  markets={ES:data.map(r=>r.o),...session.markets};
  el('seek').max=session.b.length;el('comp').hidden=aug;
- show(aug?62:date.value.endsWith('23')?78:65)
+ show(aug?62:(cursor??78))
 }
 function stop(){clearInterval(timer);timer=null;el('play').textContent='Play'}
 function play(){
@@ -113,6 +124,8 @@ function mode(live){
  el('live').classList.toggle('on',live);el('replay').classList.toggle('on',!live)
 }
 el('live').onclick=()=>mode(true);el('back').onclick=el('replay').onclick=()=>mode(false);
+el('older').onclick=()=>{date.selectedIndex++;load()};
+el('newer').onclick=()=>{date.selectedIndex--;load()};
 date.onchange=load;el('play').onclick=play;el('seek').oninput=e=>go(+e.target.value);
 el('speed').onchange=()=>{if(timer){stop();play()}};
 el('prev').onclick=()=>go(now-1);el('step').onclick=()=>go(now+1);
@@ -166,6 +179,7 @@ if(el('edges').checked)levels.push([p.vah,'Value high',0],[p.val,'Value low',0])
 const gamma=[['Call wall',call],['Pin',pin],['Put wall',put],['Flip',flip]];
 el('gamma').hidden=!el('gex').checked;
 el('gamma').innerHTML='<b>GEX · '+stamp.slice(0,5)+' ET</b> &nbsp; '+gamma.map(([label,n])=>label+' '+(n==null?'—':f(n)+(n>high?' ↑':n<low?' ↓':''))).join(' &nbsp; · &nbsp; ');
+if(!snap)el('gamma').textContent='GEX unavailable at this minute';
 if(el('gex').checked)for(const [name,n] of gamma)if(n!=null&&n>=low&&n<=high)levels.push([n,name,0]);
 const labels=[];
 const draw=(lv,name,from,anchor,color)=>{

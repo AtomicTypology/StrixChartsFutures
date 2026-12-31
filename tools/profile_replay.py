@@ -1,5 +1,6 @@
 """Render the saved one-minute replay without invoking a strategy."""
 import csv
+from datetime import datetime, timedelta
 import json
 import math
 import sys
@@ -12,22 +13,44 @@ root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(root))
 from app.agents.day_shape import profile
 
-days = ['2026-12-23', '2026-12-16']
+with (root / 'docs/replays/results/2026-12-30/round3/daily.csv').open() as f:
+    days = sorted((row['day'] for row in csv.DictReader(f)), reverse=True)
 data = {d: {} for d in days}
 add_combined(root, data)
 
 
 def rows(path, day):
+    start = datetime.fromisoformat(day+' 09:30')
     with path.open() as f:
-        return [[float(r[k]) for k in ('o','h','l','c')] + [float(r.get('volume') or r['v'])]
-                for r in csv.DictReader(f)
-                if day+' 09:30' <= (r.get('time') or r.get('et')) < day+' 16:00']
+        regular = [r for r in csv.DictReader(f)
+                   if day+' 09:30' <= (r.get('time') or r.get('et')) < day+' 16:00']
+    if len(regular)!=390:
+        raise ValueError(f"Incomplete bars in {path}")
+    for i, r in enumerate(regular):
+        if (r.get('time') or r.get('et'))[:16] != (start+timedelta(minutes=i)).strftime('%Y-%m-%d %H:%M'):
+            raise ValueError(f"Unaligned minute {i} in {path}")
+    return [[float(r[k]) for k in ('o','h','l','c')] + [float(r.get('volume') or r['v'])]
+            for r in regular]
+
+
+def references(day, bars):
+    if (root / f'docs/replays/snapshots/rook_state_{day}.json').exists():
+        return build(root,day,True)['day_levels']
+    folder = root / 'data/ticks_1m'
+    previous = max(p.stem for p in folder.glob('????-??-??.csv') if p.stem < day)
+    prior = profile([(h,l,v) for _,h,l,_,v in rows(folder / (previous+'.csv'),previous)],None)
+    with (folder / (day+'.csv')).open() as f:
+        overnight = [r for r in csv.DictReader(f) if r['time'] < day+' 09:30']
+    pre = [r for r in overnight if r['time'] >= day+' 06:00']
+    def bounds(rs):
+        return [max(float(r['h']) for r in rs),min(float(r['l']) for r in rs)]
+    return [prior['vah'],prior['poc'],prior['val'],*bounds(overnight),None,*bounds(pre),bars[0][0]]
 
 
 for day, session in data.items():
     bars = rows(root / f'data/ticks_1m/{day}.csv', day)
     assert len(bars) == 390
-    session.update(b=bars, ref=build(root, day, True)['day_levels'], markets={})
+    session.update(b=bars, ref=references(day,bars), markets={})
     for market in ('NQ','YM'):
         other = rows(root / f'data/market_bars_1m/{market}/{day}.csv', day)
         if len(other)==390:
@@ -79,6 +102,6 @@ for day, s in data.items():
                 if orig.get(key) is not None:
                     st[key]=orig[key]
         s['states'].append(st)
-    print(day,s['states'][62])
+
 page=Path(__file__).with_name('profile.html').read_text()
 Path(sys.argv[2]).write_text(page.replace('/*DATA*/{}',json.dumps(data,separators=(',',':'),allow_nan=False).replace('<',r'\u003c')))
