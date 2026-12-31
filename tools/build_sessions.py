@@ -72,7 +72,15 @@ def build(root, day, recorded_only=False):
             if day+"T09:30" <= b["t"] < day+"T16:00"]
     if not rows:
         raise ValueError(f"No regular session bars for {day}")
-    return dict(gamma=levels(root, day), prior_poc=prior.get("poc"), bars=rows, recorded=recorded, through=eng["fed_through"][11:16],
+    # Order metadata identifies the execution contract only. Never infer a bar symbol.
+    contracts = set()
+    for call in rook.get("calls") or []:
+        result = (call.get("order") or {}).get("result") or {}
+        identifier = (result.get("contract") or {}).get("id", "")
+        match = re.fullmatch(r"CON\.F\.US\.EP\.([HMUZ]\d{2})", identifier or "")
+        if match:
+            contracts.add("ES" + match[1])
+    return dict(order_contracts=sorted(contracts), gamma=levels(root, day), prior_poc=prior.get("poc"), bars=rows, recorded=recorded, through=eng["fed_through"][11:16],
                 simulated=simulated and sorted(simulated, key=lambda e:e["time"]))
 
 

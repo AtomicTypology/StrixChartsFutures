@@ -34,13 +34,13 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 #events{max-height:200px;overflow:auto}#marks{margin-left:0}
 @media(max-width:880px){section{min-height:690px}aside{max-height:none}footer{z-index:1}}
 </style>
-<header><b>STRIX</b><span>ES &nbsp; / &nbsp; Trade replay</span>
+<header><b>STRIX</b><span>Historical replay</span>
 <select id="day" aria-label="Session"></select>
 <select id="mode" aria-label="Trade source"><option value="simulated">Rook v10 · Simulation</option><option value="recorded">Recorded events</option></select>
 <div class="row"><button id="review">Review</button><button id="walk">Walk forward</button></div></header>
-<main><section><div class="bar"><h2>ES &nbsp; <small>2 min · ET</small></h2><div class="row">
+<main><section><div class="bar"><h2><span id="session-title"></span> &nbsp; <small>2 min · ET</small></h2><div class="row">
 <button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="all">Full day</button><button id="fit">Fit trades</button><button id="follow">Follow</button></div></div>
-<div id="source" class="sub"></div><div id="legend" class="row"><span class="pos">▲ Long</span><span class="neg">▼ Short</span><span>× Exit</span><span class="neg">┄ Initial stop</span><span class="gold">━ Adjusted stop</span></div>
+<div id="provenance" class="sub"></div><div id="source" class="sub"></div><div id="legend" class="row"><span class="pos">▲ Long</span><span class="neg">▼ Short</span><span>× Exit</span><span class="neg">┄ Initial stop</span><span class="gold">━ Adjusted stop</span></div>
 <div class="row"><label><input id="gamma" type="checkbox" checked>ZeroGEX · SPX projected to ES</label><small id="stamp"></small></div>
 <div id="levels" class="row"></div>
 <div id="detail" class="sub"></div><div id="plot"><canvas aria-label="ES candles and trade paths with volume, Delta and cumulative Delta"></canvas></div>
@@ -91,6 +91,9 @@ function load(){
      if(t)t.exit={...e,i:at(e.time),points:e.pts??(e.price-t.price)*t.sign};
    }
  }
+ $('session-title').textContent='ES replay · '+day.value;
+ const contracts=data().order_contracts;
+ $('provenance').textContent='Saved bars · Contract unspecified · '+(contracts.length?'Order contract '+contracts.join(', '):'Order contract unavailable')+' · Open '+fmt(bars[0][1]);
  snapshots=bars.map(([time])=>{
    const row=data().gamma.findLast(r=>r[0]<=time);
    return row && minutes(time)-minutes(row[0])<=2 ? row : [];
