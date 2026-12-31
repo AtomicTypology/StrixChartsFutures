@@ -42,3 +42,9 @@ python tools/build_sessions.py ../atomicautomatic-shell 2026-12-16 2026-12-23 --
 Keep the generated HTML private. This example uses Shell 72b9720 and embeds two-minute ES candles aggregated from data/ticks_1m, the prior POC and recorded events from docs/replays/snapshots, and projected ES levels from data/zerogex. No strategy is run in recorded-only mode. The seven prompts come from the live template at build time. Walk forward restarts at the first close. Review reveals the day. The tree tracks the latest non-shadow event independent of trade filters. A recorded event does not verify a broker fill.
 
 Gamma is aligned by saved observation time in New York, at or before each close, with a two-minute age limit. Missing levels show a dash. Timing of actual delivery and historical projection basis availability are unverified. The rail follows the playback cursor. Off-scale levels remain in the rail. Rook coverage can end before price coverage.
+
+### December 30 combined reconstruction
+
+Run `python tools/build_sessions.py ../atomicautomatic-shell 2026-12-23 2026-12-16 --combined -o ../Strix-Replay.html` to open December 23 in Review. This reads saved fills and decisions from Shell 72b9720 under docs/replays/results/2026-12-30/round3/combined.json and checks count and net against daily.csv. No strategy runs. Recorded events remain a separate selection. Archived times appear on the first two-minute close at or after the event. A trade contributes net after its final exit. The gold marker shows the main exit before the runner.
+
+Prior value uses day_shape.prior. Overnight VWAP uses volume-weighted two-minute typical prices before 09:30. Opening range covers 09:30–10:00 ET. Day high and low follow the replay cursor. Select a level to include it on the price scale.

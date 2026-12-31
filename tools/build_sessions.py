@@ -1,5 +1,6 @@
 """Build a private offline replay from an existing AtomicAutomatic checkout. No network."""
 import argparse
+import csv
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
@@ -24,7 +25,7 @@ def levels(root, day):
         stamp = stamp.astimezone(ZoneInfo("America/New_York"))
         if stamp.date().isoformat() == day:
             result.append([stamp.strftime("%H:%M:%S"), row.get("call_wall"),
-                           row.get("put_wall"), row.get("gamma_flip")])
+                           row.get("put_wall"), row.get("gamma_flip"), row.get("pin_strike")])
     return sorted(result, key=lambda row: row[0])
 
 
@@ -80,8 +81,51 @@ def build(root, day, recorded_only=False):
         match = re.fullmatch(r"CON\.F\.US\.EP\.([HMUZ]\d{2})", identifier or "")
         if match:
             contracts.add("ES" + match[1])
-    return dict(order_contracts=sorted(contracts), gamma=levels(root, day), prior_poc=prior.get("poc"), bars=rows, recorded=recorded, through=eng["fed_through"][11:16],
+    # Same two-minute typical price weighting as LevelsFirst, frozen before the open.
+    start = (datetime.fromisoformat(day) - timedelta(days=1)).strftime("%Y-%m-%dT18:00")
+    overnight = [b for b in bars if start <= b["t"] < day+"T09:30"]
+    volume = sum(b["v"] for b in overnight)
+    vwap = sum((b["h"] + b["l"] + b["c"]) * b["v"] / 3 for b in overnight)
+    references = [prior.get("vah"), prior.get("poc"), prior.get("val"),
+                  max((b["h"] for b in overnight), default=None),
+                  min((b["l"] for b in overnight), default=None),
+                  vwap / volume if volume else None, eng.get("pre_hi"), eng.get("pre_lo"),
+                  eng.get("ny_open")]
+    return dict(day_levels=references, order_contracts=sorted(contracts), gamma=levels(root, day), prior_poc=prior.get("poc"), bars=rows, recorded=recorded, through=eng["fed_through"][11:16],
                 simulated=simulated and sorted(simulated, key=lambda e:e["time"]))
+
+
+def add_combined(root, data):
+    """Read archived reconstructions only. Reject incomplete or unsupported fills."""
+    folder = root / "docs/replays/results/2026-12-30/round3"
+    saved = json.loads((folder / "combined.json").read_text())
+    with (folder / "daily.csv").open() as f:
+        daily = {r["day"]: r for r in csv.DictReader(f)}
+    for day, session in data.items():
+        fills = [r for r in saved["fills"] if r["day"] == day]
+        if (len(fills) != int(daily[day]["combined_fills"]) or
+                round(sum(t["net"] for t in fills), 2) != float(daily[day]["combined"])):
+            raise ValueError(f"Archive mismatch {day}")
+        events = []
+        for t in fills:
+            if t["partial"]:
+                raise ValueError("Additional partial exit not supported")
+            base = dict(setup=t["family"], side="long" if t["side"] == 1 else "short")
+            events.append(dict(base, decision="ENTRY", time=t["time"]+":00", price=t["entry"],
+                               stop=t["stop"], quantity=t["quantity"], profile_context=t["prior"],
+                               reason=f'{t["family"]} · {t["quantity"]} contracts'))
+            if t["runner"]:
+                events.append(dict(base, decision="SCALE", time=t["main_exit"]+":00",
+                                   price=t["main_price"], reason=t["why"], remaining=t["runner"],
+                                   closed=t["quantity"]-t["runner"]))
+            events.append(dict(base, decision="EXIT", time=t["exit_time"]+":00",
+                               price=t["exit_price"], net=t["net"],
+                               reason="Runner exit" if t["runner"] else t["why"]))
+        for d in saved["decisions"]:
+            if d["day"] == day and d["status"] != "filled":
+                events.append(dict(time=d["time"]+":00", decision="SKIP", setup=d["family"],
+                                   side=d["side"].lower(), reason=d["status"]))
+        session["combined"] = sorted(events, key=lambda e:e["time"])
 
 
 if __name__ == "__main__":
@@ -92,11 +136,14 @@ if __name__ == "__main__":
     parser.add_argument("--flow", type=Path, help="Private ProjectX archive directory containing day folders")
     parser.add_argument("--contract", help="Exact ProjectX ES contract for these sessions")
     parser.add_argument("--recorded-only", action="store_true", help="Render saved observations without running the simulation")
+    parser.add_argument("--combined", action="store_true", help="Load saved December 30 Round 3 fills")
     args = parser.parse_args()
     if bool(args.flow) != bool(args.contract):
         parser.error("--flow and --contract go together")
     sys.path.insert(0, str(args.root.resolve()))
-    data = {d:build(args.root, d, args.recorded_only) for d in args.days}
+    data = {d:build(args.root, d, args.recorded_only or args.combined) for d in args.days}
+    if args.combined:
+        add_combined(args.root, data)
     if args.flow:
         from depth_samples import sample
         for day, session in data.items():
