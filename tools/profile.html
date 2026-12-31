@@ -1,0 +1,288 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Strix • Rook decision view</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f3;color:#172e33;font:15px/1.48 Arial,sans-serif}main,header{max-width:1480px;margin:auto;padding:0 3.5vw}header,.line,nav,footer,.legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header{height:76px;border-bottom:1px solid #dce2df}header strong{letter-spacing:3px;font-size:19px}small,nav button,.mono{font:600 12px monospace;letter-spacing:.55px}small{color:#647776;text-transform:uppercase}header span{margin-left:auto;color:#596969}em{background:#e2ece6;color:#245547;border-radius:6px;font:600 12px monospace;padding:6px 10px}.line{justify-content:space-between;margin:28px 0 18px}h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:-.7px}nav{gap:4px}button{border:none;border-radius:6px;padding:9px 13px;background:transparent;color:#516264;cursor:pointer}button:hover{background:#e3ebe7}button.on{background:#1b4343;color:white}.grid{display:grid;grid-template-columns:2.15fr 1fr;gap:18px}section,aside,details{border:1px solid #dce3e0;background:white;border-radius:15px;min-width:0}section{padding:23px 21px 0;display:flex;flex-direction:column}aside{padding:27px}h2{font-size:31px;letter-spacing:-1px;line-height:1.15;margin:10px 0 14px}h3{font-size:17px}p{color:#43595b}.legend{font-size:13px;color:#627274;margin:9px 0 12px;gap:20px}.legend b{color:#183437}.gold{color:#995d08!important}.legend span:before{content:'';display:inline-block;width:16px;height:3px;background:var(--c);vertical-align:middle;margin-right:6px}svg{display:block;width:100%;margin:auto}footer{padding:18px 0;border-top:1px solid #e4e9e7;justify-content:space-between}footer b{display:block;margin-top:4px;font-size:17px}article{border-top:1px solid #e2e8e5;padding-top:16px;margin-top:19px}article p{margin-top:6px}.next{background:#eaf4ef;border-radius:10px;padding:16px;margin-top:21px}.next small,.next p{color:#265449}.next p{margin-top:6px}details{margin:16px 0;padding:17px 23px}summary{cursor:pointer;font-weight:bold}li{margin:7px 0}#note{font-size:13px;margin:15px 0 28px;color:#607473}.quote{float:right;font-size:18px}.tag{color:#996412;letter-spacing:1px}#scale{font-size:13px}
+@media(max-width:950px){.grid{grid-template-columns:1fr}header{gap:8px;font-size:12px}nav button{padding:8px}section{padding:14px 10px 0}footer b{font-size:14px}.legend{gap:8px}.line{margin-top:15px}aside{padding:20px}h2{font-size:25px}}
+
+#map{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 16px;border-radius:12px;background:#fff;border:1px solid #dce3e0;padding:16px 0}
+#map>div{padding:0 22px;border-right:1px solid #e1e8e5}#map>div:last-child{border:none}
+.range{display:flex;align-items:center;gap:10px;font:13px monospace;margin:11px 0 7px}
+.rail{flex:1;height:6px;border-radius:4px;background:#e6eceb;position:relative}
+.rail i,.rail b,.rail u{position:absolute}.rail i{background:#a0c2bb;height:100%;border-radius:4px}
+.rail u{width:3px;height:16px;background:#bb750a;top:-5px;margin-left:-1px}
+.rail b{border-radius:50%;background:#1b4142;border:2px solid white;width:14px;height:14px;top:-4px;margin-left:-7px;box-shadow:0 0 0 1px #1b4142}
+#map p{font-size:14px}#map small{display:flex;justify-content:space-between;gap:4px}
+#where{font-size:16px;margin-top:4px;color:#315654}#map strong{color:#965c08}#profile{margin:4px 0 12px;background:#f3f6f4;padding:10px 12px;border-radius:8px;font-size:14px;line-height:1.45}#profile b{color:#855413}
+.line{margin-top:18px}.legend{margin-bottom:0}aside{padding:23px}#note{max-width:1020px}
+@media(max-width:1000px){#map{grid-template-columns:1fr;gap:16px}#map>div{border:none}.range{margin:5px 0}#map small{font-size:11px}#map p{font-size:13px}}
+
+#layers{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:13px;margin:10px 0 4px}input{accent-color:#216459;vertical-align:middle}label{cursor:pointer}
+#gamma{font-size:13px;color:#554675;background:#f5f2fa;border-radius:8px;padding:9px 12px;margin:8px 0}
+#comp{font-size:14px;margin-top:22px;border-top:1px solid #dee7e4;padding-top:16px}
+#comp summary{line-height:1.6}#comp details{padding:0;border:none;margin:9px 0}#comp p{font-size:13px;margin:5px 0}
+table{width:100%;font-size:13px;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:6px 0;border-bottom:1px solid #eef1ef}th:first-child,td:first-child{text-align:left}
+#legend{margin-top:6px}.keys{display:flex;justify-content:space-between;gap:5px;font-size:12px}
+</style>
+<style>
+:root{color-scheme:dark;--line:#2a2c36;--mint:#56dfb0;--lilac:#baa3ff}
+body{background:#0b0c10;color:#f1f2f7;font:14px/1.46 system-ui,sans-serif}
+header,main{max-width:1620px;padding:0 3vw}header{border-color:var(--line);height:67px}header strong{font-size:17px}header span,small,p,#note{color:#a4a9ba}small{font:500 11px monospace;letter-spacing:1px}
+header em,.chip{color:var(--lilac);background:#272338;padding:5px 10px;border-radius:6px;font:600 12px monospace}
+header .logo{color:var(--mint);font-size:26px}#pos{font:600 12px monospace;color:var(--mint)}
+.line{margin:18px 0;gap:12px}h1{font-size:25px;font-weight:600;letter-spacing:-.8px}h1 i{font-family:Georgia;color:var(--lilac);font-weight:400;font-size:1.13em}
+#where{color:#acb3c4;font-size:14px}.grid{grid-template-columns:minmax(0,2fr) minmax(380px,1fr);align-items:start;gap:15px}
+section,aside,#map,details{background:#13151b;border:1px solid var(--line);border-radius:14px}section{padding:17px 19px 0}aside{padding:19px}footer,#map>div,#comp,td,th{border-color:var(--line)}footer{padding:13px 0}footer b{font-size:15px}
+.legend,#layers{color:#a8abbe}.legend b{color:#e0e5ff}.gold,#map strong{color:#f6c678!important}#gamma{background:#201e2d;color:#cfc3f6}#profile{color:#c0c8d6;background:transparent;padding:3px 0;margin:4px 0 10px}#profile b{color:#dec68f}
+.rail{background:#292f3a}.rail i{background:#4e696d}.rail u{background:#ffce6a}.rail b{background:#e0fff6;border-color:#171a24}
+#map{margin:12px 0;padding:13px 0}#map>div{padding:0 14px}#map p{font-size:12px}.range{font-size:12px}.range,.rail{min-width:0}
+button{color:#acb2c3;border:1px solid #30333e}button:hover{background:#232533;color:white}button.on{color:var(--mint);background:#142c27;border-color:#276050}input{accent-color:var(--mint)}
+#layers{margin:0;gap:10px;font-size:12px}.toprow{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}.quote{color:#d5dae8;float:none;font:14px monospace;margin-left:12px}
+#tree{position:relative;margin-top:14px}#tree:before{content:'';position:absolute;left:13px;top:14px;bottom:14px;border-left:1px solid #424553}
+.node{position:relative;width:100%;display:flex;align-items:center;gap:12px;border:none;padding:6px 0;text-align:left;font:500 14px system-ui;color:#e4e5ee}
+.node b{display:grid;place-items:center;width:27px;height:27px;border-radius:50%;font:12px monospace;background:#1d1f29;border:1px solid #3b3d4a;color:#adb3c2}
+.node small{margin-left:auto;text-transform:none;font:12px system-ui;letter-spacing:0}
+.past b{color:var(--mint);background:#122b26;border-color:#2b564c}.active b{color:#0a1913;background:var(--mint);border-color:var(--mint)}.active,.active small{color:var(--mint)}.later{color:#999eb1}
+.fork{margin:3px 0 5px 26px;padding:12px 14px;background:#191c24;border:1px solid #30353f;border-radius:10px}.fork.current{border-color:#2d544b;background:#14221f}
+.fork h2{font-size:19px;margin:0 0 6px;letter-spacing:-.4px}.fork p{font-size:13px;color:#c3cbd3}
+.path{margin:10px 0 3px 6px;border-left:1px solid #4e575e;padding-left:15px}
+.path div{position:relative;padding:4px 0;color:#adb6be;font-size:12px}.path div:before{content:'';position:absolute;left:-16px;top:13px;width:11px;border-top:1px solid #4e575e}
+.path strong{color:#d4d8e1}.path .yes,.path .yes strong{color:var(--mint)}
+#next{margin-top:14px;background:#201e30;border-radius:9px;padding:14px}#next small{color:#c3acff}#next p{color:#ddd7f1;margin-top:5px;font-size:14px}
+#log{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}#log button{flex:1;min-width:88px;text-align:left;padding:9px;font-size:12px}#log b{font:11px monospace;display:block;margin-bottom:4px}#comp{margin:10px 0 0}#comp details{background:transparent}#note{font-size:12px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}header{gap:10px;height:auto;padding-block:13px}header span{margin-left:0}nav button{padding:8px}aside{grid-row:2}#map{grid-template-columns:1fr}#chart{min-width:690px}.chartpan{overflow-x:auto}#where{font-size:12px}#layers small{display:none}}
+</style>
+<header><div class=logo>◈</div><strong>STRIX</strong> / Rook <div id=pos></div><span>New York · ET</span><button id="live">Live</button><button id="replay" class="on">Replay</button></header><style>main{padding-top:14px}header{height:auto;min-height:52px}#log{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}#log button{min-width:0;padding:7px}</style>
+<style>
+[hidden]{display:none!important}header,.controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.controls{padding:0 0 13px}.controls input{flex:1;min-width:110px;accent-color:var(--mint)}
+.controls button,header button,select,#waiting button{background:#181b23;border:1px solid #343947;padding:7px 11px;border-radius:7px;color:#e1e5ef;cursor:pointer;font:13px system-ui}
+button:hover,header button.on,#play{background:#12332b;color:var(--mint);border-color:#24604d}
+#play{min-width:75px}#clock{font:14px monospace;color:var(--mint)}
+#waiting{padding:12vh 5%;text-align:center}#waiting p{margin:10px auto 20px}
+#trades button{display:block;width:100%;text-align:left;padding:9px 6px;border:none;border-top:1px solid var(--line);color:#cdd4e3;background:transparent}
+#trades button:hover{background:#222733}#trades b{float:right}
+#trades small{display:block;margin:8px 0}#trades span{color:#acb4c6;font-size:12px}
+@media(max-width:1100px){#chart{min-width:0}.grid{grid-template-columns:1fr}#map{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:710px){#map{grid-template-columns:1fr}#chart{min-width:615px}.controls input{order:9;flex-basis:100%}header span{display:none}#pos{order:8}#layers{gap:7px}footer{flex-wrap:wrap;gap:10px}.toprow{flex-wrap:wrap}}
+</style>
+<main id=waiting hidden><section><small>ES · LIVE</small><h2>Waiting for a data feed</h2><p>No connection. Price, position and Rook decisions are unavailable.</p><button id=back>Return to replay</button></section></main>
+<main id=archive><div class=controls><select id=date aria-label="Session"></select>
+<button id=restart title="First minute">Restart</button><button id=prev aria-label="Previous minute">‹</button><button id=play>Play</button><button id=step aria-label="Next minute">›</button>
+<select id=speed aria-label="Playback speed"><option>1×</option><option>2×</option><option>5×</option><option>10×</option></select>
+<output id=clock></output><input type=range min=1 id=seek aria-label="Replay minute">
+<button id=event>Next event</button><button id=end>Session end</button></div><div class=grid><div style="min-width:0"><section><div class=toprow><h3>ES &nbsp; <small>1 min</small><span class=quote id=quote></span></h3><div id=layers><small>Show</small><label><input id=refs type=checkbox checked> Key levels</label><label><input id=edges type=checkbox> Value edges</label><label><input id=gex type=checkbox checked> GEX</label></div>
+</div><div class=legend id=legend></div><div class=chartpan><svg id=chart viewBox="0 0 800 400" role=img aria-label="ES candles, point of control, VWAP and opening range low"></svg>
+</div><div id=gamma></div><div id=profile></div><footer id=stats></footer></section><div id=map></div>
+</div><aside><div class=toprow><h3>Decision tree</h3><span id=progress class=chip></span></div><div id=tree></div><div id=next></div><article><small>Decision history · ET</small><div id=log></div><p id=context></p></article><div id=trades></div></aside></div>
+<details id=comp><summary>Compare ES · NQ · YM</summary><div id=compare></div></details>
+<p id=note>Archived simulation · December uses Round 3 combined. August uses the August 12 walkthrough. Each step reveals one completed minute. The profile and POC estimate volume in one-point bins from each bar’s range. Shape uses 24 bins. GEX projects SPX levels onto ES. No account connection.</p></main>
+<script>
+const sessions=/*DATA*/{};
+const views={
+54:['Skip the long','Price barely crossed above VWAP. The point of control moved 3 points lower in ten minutes, enough to block the long.','Buyers pushed to 7775 earlier but gave the move back. The latest close is only 0.02 above VWAP.','Can buyers hold above VWAP on a pullback, or does price fall straight back through it?'],
+56:['Enter short','Price closed below VWAP. The point of control is unchanged over ten minutes, so the short passed the entry check.','The stop is 21.50 points away. The 30 min low is only 7.25 points below entry. That leaves little room.','Can sellers stay below VWAP on the next bounce? A quick recovery would challenge the short.'],
+60:['Hold short','Rook already has a position. It passed on the new signal. The repeated changes in direction are worth watching.','Long, short, long, short in six minutes. Price traveled 11.25 points and ended just 0.75 points lower.','Can sellers break 7765.50 and keep the next bounce below it? Another cross near VWAP tells us little.'],
+62:['Hold short','The short is still open. Price moved 16.25 points in its favor, short of the 21.50 needed to activate swing protection.','Sellers pushed through 7765.50 to 7756.50. The same minute closed 12.75 points off the low, back above the level.','Watch the next test of 7765.50. If buyers recover it again, the case for holding the short weakens.'],
+66:['Hold short','The engine has kept the position open. The latest attempt to hold below the 30 min low failed again.','A close at 7765.25 put sellers below the level. One minute later price closed at 7767.25. Buyers took it back.','Can buyers hold this recovery toward VWAP? Watch for sellers to regain the low before trusting another break.']
+};
+const el=id=>document.getElementById(id),f=x=>x.toFixed(2),gold='#ffc86b',blue='#849ffb',green='#46d3aa',ink='#75e1cd';
+
+const time=m=>new Date((570+m)*60000).toISOString().slice(11,16);
+const offset=e=>Number(e.time.slice(0,2))*60+Number(e.time.slice(3,5))-570;
+const money=n=>(n<0?'−$':'$')+f(Math.abs(n));
+const side=e=>e.side[0].toUpperCase()+e.side.slice(1);
+let data,session,now,markets,timer,aug;
+const date=el('date');
+for(const day in sessions)date.add(new Option(new Date(day+'T12:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}),day));
+function load(){
+ stop();session=sessions[date.value];aug=date.value==='2026-08-12';
+ data=session.states.map((p,j)=>({...p,time:time(j),prev:session.b[j-1],o:j?session.b[j-1][3]:session.b[0][0]}));
+ markets={ES:data.map(r=>r.o),...session.markets};
+ el('seek').max=session.b.length;el('comp').hidden=aug;
+ show(aug?62:date.value.endsWith('23')?78:65)
+}
+function stop(){clearInterval(timer);timer=null;el('play').textContent='Play'}
+function play(){
+ if(timer)return stop();
+ if(now===session.b.length)show(1);
+ el('play').textContent='Ⅱ Pause';
+ timer=setInterval(()=>show(now+1),1000/parseInt(el('speed').value))
+}
+function go(n){stop();show(n)}
+function mode(live){
+ stop();el('archive').hidden=live;el('waiting').hidden=!live;el('pos').hidden=live;
+ el('live').classList.toggle('on',live);el('replay').classList.toggle('on',!live)
+}
+el('live').onclick=()=>mode(true);el('back').onclick=el('replay').onclick=()=>mode(false);
+date.onchange=load;el('play').onclick=play;el('seek').oninput=e=>go(+e.target.value);
+el('speed').onchange=()=>{if(timer){stop();play()}};
+el('prev').onclick=()=>go(now-1);el('step').onclick=()=>go(now+1);
+el('restart').onclick=()=>go(1);el('end').onclick=()=>go(session.b.length);
+el('event').onclick=()=>go(session.combined.map(offset).find(n=>n>now)??session.b.length);
+for(const id of ['refs','edges','gex'])el(id).onchange=()=>show(now);
+function show(index){
+ const i=now=Math.max(1,Math.min(index,session.b.length));
+ if(i===session.b.length)stop();
+ el('seek').value=i;el('clock').textContent=time(i)+' ET';
+ const r=data[i],p=r,events=session.combined.filter(e=>offset(e)<=i);
+ const entries=events.filter(e=>e.decision==='ENTRY'),exits=events.filter(e=>e.decision==='EXIT');
+ const trade=entries.length>exits.length?entries.at(-1):null;
+ const scale=events.findLast(e=>e.decision==='SCALE'&&trade&&offset(e)>=offset(trade));
+ const net=exits.reduce((a,t)=>a+t.net,0),ref=session.ref;
+ const bars=session.b.slice(0,i);
+ const range=n=>[Math.min(...bars.slice(0,n).map(b=>b[2])),Math.max(...bars.slice(0,n).map(b=>b[1]))];
+ const [bottomPrice,topPrice]=range(i),pad=Math.max(2,(topPrice-bottomPrice)*.08);
+ const low=bottomPrice-pad,high=topPrice+pad,lo=Math.max(0,i-90);
+ const x=j=>44+465*(j-lo)/Math.max(24,i-lo),y=a=>14+359*(high-a)/(high-low);
+ const old=data[i-10]?.poc;
+function strip(title,start,end,desc,marker){
+const pos=n=>(n-low)/(high-low)*100+'%';
+return '<div><small>'+title+'<strong>POC '+f(marker)+'</strong></small><div class=range>'+f(start)+'<div class=rail><i style="left:'+pos(start)+';width:'+pos(end-start+low)+'"></i><u style="left:'+pos(marker)+'"></u><b style="left:'+pos(r.o)+'"></b></div>'+f(end)+'</div><p>'+desc+'</p></div>'
+}
+
+ function period(n,title){
+ const [l,h]=range(n);
+ return strip(title+(i<n?' · forming':''),l,h,r.o<l?'Below range':r.o>h?'Above range':f(r.o-l)+' pts above low',data[Math.min(n,i)].poc)
+ }
+ el('map').innerHTML=period(30,'First 30 min')+period(60,'First hour')+strip('Session value · 70%',p.val,p.vah,r.o<p.val?'Below value':r.o>p.vah?'Above value':'Inside value',p.poc);
+ el('profile').innerHTML='<b>'+p.shape+' profile</b> &nbsp; ES is '+f(Math.abs(r.o-p.poc))+' pts '+(r.o>=p.poc?'above':'below')+' POC.'+(old?' &nbsp; <b>10 min</b> '+f(old)+' → '+f(p.poc):'');
+el('quote').textContent=f(r.o)+'  ·  '+r.time+' ET';
+el('legend').innerHTML='<span style="--c:'+gold+'">Point of control &nbsp;<b class=gold>'+f(r.poc)+'</b></span><span style="--c:'+blue+'">NY VWAP &nbsp;<b>'+f(r.ny)+'</b></span>';
+let svg='',line=(a,b,c,d,col,w=1,dash='')=>svg+='<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="'+col+'" stroke-width="'+w+'" stroke-dasharray="'+dash+'"/>',txt=(a,b,t,c)=>svg+='<text x="'+a+'" y="'+b+'" fill="'+c+'" font-family="monospace" font-size="13">'+t+'</text>';
+const bins={};
+for(const row of data.slice(1,i+1)){
+const [,h,l,,vol]=row.prev;
+if(h===l){bins[Math.floor(l)]=(bins[Math.floor(l)]||0)+vol;continue}
+for(let k=Math.floor(l);k<Math.ceil(h);k++)bins[k]=(bins[k]||0)+vol*(Math.min(h,k+1)-Math.max(l,k))/(h-l);
+}
+const peak=Math.max(...Object.values(bins));
+svg+='<rect x="40" y="'+y(p.vah)+'" width="614" height="'+(y(p.val)-y(p.vah))+'" fill="#19262b"/>';
+
+ const gap=[1,2,5,10,20,40,80].find(a=>(high-low)/a<=10)||100;
+ for(let k=Math.ceil(low/gap)*gap;k<high;k+=gap){line(40,y(k),658,y(k),'#292b35');txt(2,y(k)+4,k,'#8d96a8')}
+ const snap=session.gamma.findLast(row=>row[0]<=r.time+':00'&&offset({time:row[0]})>=i-2);
+ const [stamp,call,put,flip,pin]=snap||['—'];
+ const levels=el('refs').checked?[[ref[3],'Overnight high',0],[ref[4],'Overnight low',0],[ref[8],'Open',0],[ref[0],'Prior value high',0],[ref[2],'Prior value low',0],[ref[6],'Premarket high',0],[ref[7],'Premarket low',0]]:[];
+if(el('edges').checked)levels.push([p.vah,'Value high',0],[p.val,'Value low',0]);
+const gamma=[['Call wall',call],['Pin',pin],['Put wall',put],['Flip',flip]];
+el('gamma').hidden=!el('gex').checked;
+el('gamma').innerHTML='<b>GEX · '+stamp.slice(0,5)+' ET</b> &nbsp; '+gamma.map(([label,n])=>label+' '+(n==null?'—':f(n)+(n>high?' ↑':n<low?' ↓':''))).join(' &nbsp; · &nbsp; ');
+if(el('gex').checked)for(const [name,n] of gamma)if(n!=null&&n>=low&&n<=high)levels.push([n,name,0]);
+const labels=[];
+const draw=(lv,name,from,anchor,color)=>{
+
+ if(lv==null||lv<low||lv>high||labels.some(l=>Math.abs(l[1]-y(lv))<16)||labels.length>=6)return;
+ from=Math.max(from,lo);
+const py=y(lv),start=x(from);
+svg+='<rect x="'+start+'" y="'+(py-5)+'" width="'+(518-start)+'" height="10" fill="'+color+'" opacity=".10"/>';
+line(start,py,518,py,color,1,'4 5');
+labels.push([anchor,py,name+'  '+f(lv),color]);
+};
+for(const [lv,name,k] of levels)draw(lv,name,k,name.startsWith('Value')?210:name.startsWith('Prior')?300:140,name.startsWith('Value')?'#a5ddce':'#adabc9');
+if(el('refs').checked){
+
+ if(i>=30)draw(range(30)[0],'30m low',30,60,'#99c3ce');
+ if(i>=60)draw(range(60)[0],'1h low',60,340,'#99c3ce');
+}
+txt(538,16,'EST. VOLUME','#9a9bb1');
+for(const [key,value] of Object.entries(bins)){
+const k=+key,w=120*value/peak,c=k+.5===p.poc?gold:k>=p.val&&k<p.vah?'#467974':'#343946';
+svg+='<rect x="'+(654-w)+'" y="'+(y(k+1)+.55)+'" width="'+w+'" height="'+Math.max(.8,y(k)-y(k+1)-1.1)+'" fill="'+c+'"><title>'+k+' to '+(k+1)+' · estimated '+Math.round(value)+' contracts</title></rect>';
+}
+for(let j=lo;j<i;j++){
+let [o,h,l,c]=data[j+1].prev,col=c>=o?green:'#ea7784';
+line(x(j),y(l),x(j),y(h),col,1.5);line(x(j),y(o),x(j),y(c)+(c==o?1:0),col,4.8);
+if(j%10==0&&i-j>3)txt(x(j)-12,388,data[j].time,'#9399ac')
+}
+let pocPath=i===1?'M44 '+y(p.poc):'';
+for(let j=lo;j<i;j++){
+ if(data[j].ny!=null){
+  const a=y(data[j].ny),b=y(data[j+1].ny);
+  line(x(j),a,x(j+1),a,blue,1.9);line(x(j+1),a,x(j+1),b,blue,2);
+ }
+ if(data[j].poc==null||data[j+1].poc==null)continue;
+ if(!pocPath)pocPath='M'+x(j)+' '+y(data[j].poc);
+ pocPath+='H'+x(j+1)+'V'+y(data[j+1].poc);
+}
+line(x(i-1),y(r.o),658,y(r.o),ink,1.5,"3 3");
+for(const [stroke,width] of [['#11141d',5.3],[gold,3.25]])
+ svg+='<path d="'+pocPath+'H534" fill="none" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linejoin="round"/>';
+for(let k of [30,60])if(i>=k&&k>=lo)line(x(k),24,x(k),370,'#92a6a3',1,'3 5');
+let bottom=0,tagIndex=0;
+for(let [name,n,col] of [['POC',r.poc,gold],['VWAP',r.ny,blue],['ES',r.o,ink]].sort((a,b)=>b[1]-a[1])){
+let h=Math.max(bottom,Math.min(y(n),320+tagIndex++*29));bottom=h+29;line(658,y(n),674,h,col,1.5);svg+='<rect x="674" y="'+(h-12)+'" width="126" height="24" rx="5" fill="'+col+'"/>';if(name==='POC')svg+='<g font-weight="700">';
+txt(678,h+4,name,'#10141b');txt(736,h+4,f(n),'#10141b');
+if(name==='POC')svg+='</g>';}
+for(const [a,b,t,col] of labels){
+let u=a;
+if(t.startsWith('Prior'))u=210;
+if(t.startsWith('30m'))u=60;
+if(t.startsWith('1h'))u=340;
+if(t.startsWith('Value low'))u=189;
+if(t.startsWith('Value high'))u=48;
+svg+='<rect x="'+u+'" y="'+(b-8)+'" width="'+(t.length*7.25+9)+'" height="16" rx="4" fill="#14161c" opacity=".91"/><text x="'+(u+4)+'" y="'+(b+4)+'" font-family="monospace" font-size="12" font-weight="600" fill="'+col+'">'+t+'</text>';
+}
+
+ for(const e of events){
+ const j=offset(e);if(j<lo||e.price==null||e.price<low||e.price>high)continue;
+ const xx=x(j),yy=y(e.price);
+ if(e===trade){
+ line(xx,yy,527,yy,'#c9a7ff',2,'2 3');
+ const at=Math.max(32,yy-52);
+ line(xx,yy,xx,at,'#c9a7ff',1.3,'3 3');txt(Math.max(45,xx-70),at-5,e.side.toUpperCase()+' '+f(e.price),'#d5bcff');
+ }
+ svg+='<circle cx="'+xx+'" cy="'+yy+'" r="4" fill="'+(e.decision==='ENTRY'?'#bc9efc':gold)+'" stroke="#171829"><title>'+e.time+' '+e.decision+' '+f(e.price)+'</title></circle>';
+ }
+ if(trade&&trade.stop>=low&&trade.stop<=high){
+ line(x(Math.max(lo,offset(trade))),y(trade.stop),658,y(trade.stop),'#f27b86',1.5,'4 4');
+ if(Math.abs(y(trade.stop)-y(r.o))>42&&Math.abs(y(trade.stop)-y(p.poc))>42&&Math.abs(y(trade.stop)-y(p.ny))>42)txt(675,y(trade.stop)+4,'STOP '+f(trade.stop),'#f27b86')
+ }
+ el('chart').innerHTML=svg;
+ if(!aug){
+const sign=n=>!Number.isFinite(n)?'—':(n>0?'+':'')+n.toFixed(2)+'%', colors=[green,blue,'#98631a'];
+const paths=Object.values(markets).map(arr=>arr.slice(0,i+1).map(n=>100*(n/arr[0]-1)));
+const max=Math.max(.001,...paths.flat().map(Math.abs));
+const delta=(arr,k)=>100*(arr[i]/arr[k]-1);
+const direction=Object.values(markets).map(a=>Math.sign(delta(a,i-5)));
+el('compare').innerHTML='<p>'+date.selectedOptions[0].text+' · '+r.time+' ET · change since open</p><svg viewBox="0 0 330 112" aria-label="Three synchronized returns from 9:30"><path d="M2 55H328" stroke="#adbdbc" stroke-dasharray="3 4"/>'+paths.map((arr,n)=>'<polyline fill="none" stroke="'+colors[n]+'" stroke-width="2.2" points="'+arr.map((v,k)=>(2+k*325/i)+','+(55-v/max*49)).join(' ')+'"/>').join('')+'</svg><div class=keys><span>09:30</span><span>'+r.time+'</span></div><table><tr><th>Index</th><th>5 min</th><th>30 min</th><th>Open</th></tr>'+Object.entries(markets).map(([name,a],n)=>'<tr><th style="color:'+colors[n]+'">'+name+'</th>'+[i-5,i-30,0].map(k=>'<td>'+sign(delta(a,k))+'</td>').join('')+'</tr>').join('')+'</table><p>Last five minutes · '+(i<5?'forming':new Set(direction).size===1?(direction[0]>0?'all up':direction[0]<0?'all down':'all flat'):'mixed directions')+'. </p>';
+
+ }
+ const position=trade?side(trade)+' · '+(scale?.remaining??trade.quantity)+' MES':'Flat';
+ el('pos').textContent='● '+position.toUpperCase();
+ el('stats').innerHTML=[['Position',position],['Entry',trade?f(trade.price):'—'],['Initial stop',trade?f(trade.stop):'—'],['Trades',entries.length],['Closed net',money(net)]].map(([k,z])=>'<div><small>'+k+'</small><b>'+z+'</b></div>').join('');
+ const last=events.at(-1),exit=exits.at(-1),fresh=last&&offset(last)===i;
+ const focus=i===session.b.length?7:fresh&&['ENTRY','SKIP'].includes(last.decision)?4:trade?5:exit?6:i<5?1:i<15?2:3;
+ const loc=ref[8]>ref[0]?'Above prior value':ref[8]<ref[2]?'Below prior value':'Inside prior value';
+ const title=e=>({SKIP:'Skip '+e.side,ENTRY:'Enter '+e.side,SCALE:'Scale out',EXIT:'Exit '+e.side})[e.decision];
+ const explain=e=>e?e.time.slice(0,5)+' · '+e.setup+' · '+title(e)+(e.price!=null?' at '+f(e.price):'')+(e.reason?' · '+e.reason:'')+(e.net!=null?' · '+money(e.net):''):'Waiting for a decision.';
+ const entry=events.findLast(e=>['ENTRY','SKIP'].includes(e.decision));
+ const active=trade?(scale?'Runner open':'Hold '+trade.side):'No position';
+ const rows=[
+ ['Map the session',loc,'Open '+f(ref[8])+' · Prior value '+f(ref[2])+' to '+f(ref[0])+' · Prior POC '+f(ref[1])+'. Overnight '+f(ref[4])+' to '+f(ref[3])+'. Premarket '+f(ref[7])+' to '+f(ref[6])+'.'],
+ ['Read the auction',p.shape+' profile','Developing value '+f(p.val)+' to '+f(p.vah)+'. Point of control '+f(p.poc)+'.'],
+ ['Assess the setup',r.o>=r.ny?'Above VWAP':'Below VWAP','Last close '+f(r.o)+' · NY VWAP '+f(r.ny)+'.'],
+ ['Enter or pass',entry?title(entry):'Pending',explain(entry)],
+ ['Manage the trade',active,trade?explain(scale||trade)+' · Initial stop '+f(trade.stop)+'.':'No simulated position open.'],
+ ['Exit',exit?exit.time.slice(0,5):'Pending',exit?explain(exit):'No completed trade yet.'],
+ ['Review the day',money(net),exits.length+' closed trades · '+money(net)+' net on completed trades.']];
+ const v=aug&&views[i]?views[i]:[rows[focus-1][1],rows[focus-1][2],explain(last),''];
+ el('progress').textContent='STEP '+focus+' / 7';
+ const choices={};
+ if(aug&&views[i])rows[focus-1][2]=v[1];
+ el('next').innerHTML='<small>'+(v[3]?'Watch next · interpretation':'Point of control · 10 min')+'</small><p>'+(v[3]||(old?'POC over 10 min · '+f(old)+' to '+f(p.poc)+'.':'Building the first ten minutes.')+' ES closed '+f(Math.abs(r.o-r.ny))+' points '+(r.o>=r.ny?'above':'below')+' NY VWAP.')+'</p>';
+ const history=events.map(e=>[offset(e),title(e)]);
+ if(aug)for(const k of [62,66])if(i>=k)history.push([k,'Hold short']);
+ el('log').innerHTML=history.sort((a,b)=>a[0]-b[0]).slice(-5).map(([k,label])=>'<button class="'+(k===i?'on':'')+'" onclick="go('+k+')"><b>'+time(k)+'</b>'+label+'</button>').join('');
+ el('trades').innerHTML=entries.length?'<small>Simulated trades · ET</small>'+entries.map((t,j)=>{
+ const out=exits[j],part=events.find(e=>e.decision==='SCALE'&&offset(e)>=offset(t)&&(!out||offset(e)<=offset(out)));
+ return '<button onclick="go('+offset(t)+')"><b>'+(out?money(out.net):'Open')+'</b>'+t.time.slice(0,5)+' · '+side(t)+' '+f(t.price)+' · '+t.setup+(part?'<br><span>'+explain(part)+' · '+part.remaining+' runner</span>':'')+(out?'<br><span>'+out.time.slice(0,5)+' · Exit '+f(out.price)+' · '+out.reason+'</span>':'')+'</button>'
+ }).join(''):'';
+ function expand(n){
+ el('tree').innerHTML=rows.map(([name,state,desc],k)=>{
+ let j=k+1,active=j===focus,open=j===n;
+ return '<button class="node '+(active?'active':j<focus?'past':'later')+'" aria-expanded="'+open+'" '+(active?'aria-current="step"':'')+' onclick="expandPlan('+(open?focus:j)+')"><b>'+j+'</b>'+name+'<small>'+state+' '+(open?'−':'+')+'</small></button>'+
+ (open?'<div class="fork '+(active?'current':'')+'">'+(active?'<h2>'+v[0]+'</h2>':'')+'<p>'+desc+'</p><div class=path>'+(choices[j]||[]).map(([a,b],z)=>'<div class="'+(z?'':'yes')+'"><strong>'+a+'</strong> · '+b+'</div>').join('')+'</div></div>':'')
+ }).join('')}
+ window.expandPlan=expand;expand(focus);
+ el('context').textContent=v[2];
+}
+load()</script></html>
