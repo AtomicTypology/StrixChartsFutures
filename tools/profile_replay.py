@@ -19,12 +19,12 @@ data = {d: {} for d in days}
 add_combined(root, data)
 
 
-def rows(path, day):
-    start = datetime.fromisoformat(day+' 09:30')
+def rows(path, day, start_time="09:30", end_time="16:00", count=390):
+    start = datetime.fromisoformat(day+' '+start_time)
     with path.open() as f:
         regular = [r for r in csv.DictReader(f)
-                   if day+' 09:30' <= (r.get('time') or r.get('et')) < day+' 16:00']
-    if len(regular)!=390:
+                   if day+' '+start_time <= (r.get('time') or r.get('et')) < day+' '+end_time]
+    if len(regular)!=count:
         raise ValueError(f"Incomplete bars in {path}")
     for i, r in enumerate(regular):
         if (r.get('time') or r.get('et'))[:16] != (start+timedelta(minutes=i)).strftime('%Y-%m-%d %H:%M'):
@@ -49,7 +49,7 @@ def references(day, bars):
 
 for day, session in data.items():
     bars = rows(root / f'data/ticks_1m/{day}.csv', day)
-    assert len(bars) == 390
+    session['pre'] = rows(root / f'data/ticks_1m/{day}.csv', day, '08:30', '09:30', 60)
     session.update(b=bars, ref=references(day,bars), markets={})
     for market in ('NQ','YM'):
         other = rows(root / f'data/market_bars_1m/{market}/{day}.csv', day)
@@ -69,6 +69,20 @@ for d in aug['a']['decisions']:
         events.append(dict(decision='SKIP',time=d['time']+':00',reason=d['status'],side=d['side'].lower(),setup=d['family']))
 data['2026-08-12']=dict(b=[r['prev'] for r in aug['s'][1:]],combined=sorted(events,key=lambda e:e['time']),
                         ref=[p['prior_vah'],p['prior_poc'],p['prior_val'],p['ONH'],p['ONL'],None,p['PMH'],p['PML'],aug['s'][1]['prev'][0]],markets={})
+
+# Extend the August walkthrough with bars from its original archive.
+archive = root / 'docs/replays/results/2026-12-29/rook-cloud/ROOK-2026-12-26-research/aug/all.csv'
+with archive.open() as stream:
+    minutes = [(t, list(map(float, values))) for d,t,*values in csv.reader(stream)
+               if d=='2026-08-12' and '08:30' <= t < '16:00']
+expected = [f'{m//60:02}:{m%60:02}' for m in range(510,960)]
+if [t for t,_ in minutes] != expected:
+    raise ValueError('August timeline is incomplete')
+aug_day = data['2026-08-12']
+full = [bar for _,bar in minutes]
+if full[60:60+len(aug_day['b'])] != aug_day['b']:
+    raise ValueError('August source differs from walkthrough')
+aug_day.update(pre=full[:60], b=full[60:])
 
 for day, s in data.items():
     s['gamma']=levels(root,day)
@@ -96,7 +110,7 @@ for day, s in data.items():
                 mass+=bins[lo]
         st=dict(ny=pv/volume if volume else None,poc=peak+.5,val=lo,vah=hi+1,
                 shape=(profile(history,None) or {}).get('shape','—'))
-        if day=='2026-08-12':
+        if day=='2026-08-12' and i<len(aug['s']):
             orig=aug['s'][i]
             for key in ('ny','poc','val','vah'):
                 if orig.get(key) is not None:

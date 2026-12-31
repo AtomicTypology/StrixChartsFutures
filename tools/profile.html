@@ -55,7 +55,7 @@ button{color:#acb2c3;border:1px solid #30333e}button:hover{background:#232533;co
 [hidden]{display:none!important}header,.controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
 .controls{padding:0 0 13px}.controls input{flex:1;min-width:110px;accent-color:var(--mint)}
 .controls button,header button,select,#waiting button{background:#181b23;border:1px solid #343947;padding:7px 11px;border-radius:7px;color:#e1e5ef;cursor:pointer;font:13px system-ui}
-button:hover,header button.on,#play{background:#12332b;color:var(--mint);border-color:#24604d}
+button:hover,header button.on,#end[aria-pressed=true],#play{background:#12332b;color:var(--mint);border-color:#24604d}
 #play{min-width:75px}#clock{font:14px monospace;color:var(--mint)}
 #waiting{padding:12vh 5%;text-align:center}#waiting p{margin:10px auto 20px}
 #trades button{display:block;width:100%;text-align:left;padding:9px 6px;border:none;border-top:1px solid var(--line);color:#cdd4e3;background:transparent}
@@ -69,12 +69,12 @@ button:hover,header button.on,#play{background:#12332b;color:var(--mint);border-
 <button id=restart title="First minute">Restart</button><button id=prev aria-label="Previous minute">‹</button><button id=play>Play</button><button id=step aria-label="Next minute">›</button>
 <select id=speed aria-label="Playback speed"><option>1×</option><option>2×</option><option>5×</option><option>10×</option></select>
 <output id=clock></output><input type=range min=1 id=seek aria-label="Replay minute">
-<button id=event>Next event</button><button id=end>Session end</button></div><div class=grid><div style="min-width:0"><section><div class=toprow><h3>ES &nbsp; <small>1 min</small><span class=quote id=quote></span></h3><div id=layers><small>Show</small><label><input id=refs type=checkbox checked> Key levels</label><label><input id=edges type=checkbox> Value edges</label><label><input id=gex type=checkbox checked> GEX</label></div>
+<button id=event>Next event</button><button id=end title="Show the complete session, 08:30 to 16:00 ET" aria-pressed="false">Full day</button></div><div class=grid><div style="min-width:0"><section><div class=toprow><h3>ES &nbsp; <small>1 min</small><span class=quote id=quote></span></h3><div id=layers><small>Show</small><label><input id=refs type=checkbox checked> Key levels</label><label><input id=edges type=checkbox> Value edges</label><label><input id=gex type=checkbox checked> GEX</label></div>
 </div><div class=legend id=legend></div><div class=chartpan><svg id=chart viewBox="0 0 800 400" role=img aria-label="ES candles, point of control, VWAP and opening range low"></svg>
 </div><div id=gamma></div><div id=profile></div><footer id=stats></footer></section><div id=map></div>
 </div><aside><div class=toprow><h3>Decision tree</h3><span id=progress class=chip></span></div><div id=tree></div><div id=next></div><article><small>Decision history · ET</small><div id=log></div><p id=context></p></article><div id=trades></div></aside></div>
 <details id=comp><summary>Compare ES · NQ · YM</summary><div id=compare></div></details>
-<p id=note>Archived simulation · November and December use Round 3 combined. November reference levels are calculated from saved bars. August uses the August 12 walkthrough. Each step reveals one completed minute. The profile and POC estimate volume in one-point bins from each bar’s range. Shape uses 24 bins. GEX projects SPX levels onto ES. No account connection.</p></main>
+<p id=note>Archived simulation · November and December use Round 3 combined. November reference levels are calculated from saved bars. August uses the August 12 walkthrough. Premarket candles begin at 08:30 ET. POC, VWAP and the profile start at 09:30. August decisions end at 14:00 ET. The profile and POC estimate volume in one-point bins from each bar’s range. Shape uses 24 bins. GEX projects SPX levels onto ES. No account connection.</p></main>
 <script>
 const sessions=/*DATA*/{};
 const views={
@@ -90,6 +90,7 @@ const time=m=>new Date((570+m)*60000).toISOString().slice(11,16);
 const offset=e=>Number(e.time.slice(0,2))*60+Number(e.time.slice(3,5))-570;
 const money=n=>(n<0?'−$':'$')+f(Math.abs(n));
 const side=e=>e.side[0].toUpperCase()+e.side.slice(1);
+let fullDay=false, resumeAt=1;
 let data,session,now,markets,timer,aug;
 const date=el('date');
 const groups=new Map();
@@ -109,16 +110,16 @@ function load(){
  data=session.states.map((p,j)=>({...p,time:time(j),prev:session.b[j-1],o:j?session.b[j-1][3]:session.b[0][0]}));
  markets={ES:data.map(r=>r.o),...session.markets};
  el('seek').max=session.b.length;el('comp').hidden=aug;
- show(aug?62:(cursor??78))
+ show(fullDay?session.b.length:(cursor??1))
 }
 function stop(){clearInterval(timer);timer=null;el('play').textContent='Play'}
 function play(){
  if(timer)return stop();
- if(now===session.b.length)show(1);
+ if(now===session.b.length)go(1);
  el('play').textContent='Ⅱ Pause';
  timer=setInterval(()=>show(now+1),1000/parseInt(el('speed').value))
 }
-function go(n){stop();show(n)}
+function go(n){stop();fullDay=false;show(n)}
 function mode(live){
  stop();el('archive').hidden=live;el('waiting').hidden=!live;el('pos').hidden=live;
  el('live').classList.toggle('on',live);el('replay').classList.toggle('on',!live)
@@ -129,10 +130,16 @@ el('newer').onclick=()=>{date.selectedIndex--;load()};
 date.onchange=load;el('play').onclick=play;el('seek').oninput=e=>go(+e.target.value);
 el('speed').onchange=()=>{if(timer){stop();play()}};
 el('prev').onclick=()=>go(now-1);el('step').onclick=()=>go(now+1);
-el('restart').onclick=()=>go(1);el('end').onclick=()=>go(session.b.length);
+el('restart').onclick=()=>go(1);el('end').onclick=()=>{
+ if(fullDay)return go(resumeAt);
+ stop();resumeAt=now;fullDay=true;show(session.b.length)
+};
 el('event').onclick=()=>go(session.combined.map(offset).find(n=>n>now)??session.b.length);
 for(const id of ['refs','edges','gex'])el(id).onchange=()=>show(now);
 function show(index){
+ el('end').setAttribute('aria-pressed',String(fullDay));
+ el('end').textContent=fullDay?'Return '+time(resumeAt):'Full day';
+ el('end').title=fullDay?'Return to the paused minute':'Show the complete session, 08:30 to 16:00 ET';
  const i=now=Math.max(1,Math.min(index,session.b.length));
  if(i===session.b.length)stop();
  el('seek').value=i;el('clock').textContent=time(i)+' ET';
@@ -143,9 +150,15 @@ function show(index){
  const net=exits.reduce((a,t)=>a+t.net,0),ref=session.ref;
  const bars=session.b.slice(0,i);
  const range=n=>[Math.min(...bars.slice(0,n).map(b=>b[2])),Math.max(...bars.slice(0,n).map(b=>b[1]))];
- const [bottomPrice,topPrice]=range(i),pad=Math.max(2,(topPrice-bottomPrice)*.08);
- const low=bottomPrice-pad,high=topPrice+pad,lo=Math.max(0,i-90);
- const x=j=>44+465*(j-lo)/Math.max(24,i-lo),y=a=>14+359*(high-a)/(high-low);
+ // Negative chart minutes are premarket context only. Keep the profile anchored at 09:30.
+ const lo=fullDay?-60:Math.max(-60,i-90);
+ const visiblePre=lo<0?session.pre.slice(60+lo):[];
+ const [minRth,maxRth]=range(i);
+ const bottomPrice=Math.min(minRth,...visiblePre.map(b=>b[2]));
+ const topPrice=Math.max(maxRth,...visiblePre.map(b=>b[1]));
+ const pad=Math.max(2,(topPrice-bottomPrice)*.08);
+ const low=bottomPrice-pad,high=topPrice+pad;
+ const dx=465/(fullDay?450:90),x=j=>44+dx*(j-lo),y=a=>14+359*(high-a)/(high-low);
  const old=data[i-10]?.poc;
 function strip(title,start,end,desc,marker){
 const pos=n=>(n-low)/(high-low)*100+'%';
@@ -202,13 +215,24 @@ for(const [key,value] of Object.entries(bins)){
 const k=+key,w=120*value/peak,c=k+.5===p.poc?gold:k>=p.val&&k<p.vah?'#467974':'#343946';
 svg+='<rect x="'+(654-w)+'" y="'+(y(k+1)+.55)+'" width="'+w+'" height="'+Math.max(.8,y(k)-y(k+1)-1.1)+'" fill="'+c+'"><title>'+k+' to '+(k+1)+' · estimated '+Math.round(value)+' contracts</title></rect>';
 }
-for(let j=lo;j<i;j++){
-let [o,h,l,c]=data[j+1].prev,col=c>=o?green:'#ea7784';
-line(x(j),y(l),x(j),y(h),col,1.5);line(x(j),y(o),x(j),y(c)+(c==o?1:0),col,4.8);
-if(j%10==0&&i-j>3)txt(x(j)-12,388,data[j].time,'#9399ac')
+if(lo<0){
+ svg+='<rect x="40" y="22" width="'+(x(0)-40)+'" height="350" fill="#101221" opacity=".32"/>';
+ line(x(0),22,x(0),373,'#a8b1c6',1,'4 4');
+ txt(x(0)+5,16,'09:30 OPEN','#b8bfd1');
 }
-let pocPath=i===1?'M44 '+y(p.poc):'';
 for(let j=lo;j<i;j++){
+ const [o,h,l,c]=j<0?session.pre[j+60]:data[j+1].prev;
+ const col=c>=o?green:'#ea7784',cx=x(j)+dx/2;
+ line(cx,y(l),cx,y(h),col,fullDay ? .65:1.4);
+ line(cx,y(o),cx,y(c)+(c===o ? .8:0),col,fullDay ? .95:3.6);
+}
+for(let j=lo;j<=i;j++){
+ if(fullDay?(j===-60||j===0||j===390||(j>=60&&j<=300&&j%60===0)):j%10===0)
+   txt(x(j)-15,388,time(j),j===0?'#dee2ef':'#9399ac');
+}
+let pocPath=i===1?'M'+x(0)+' '+y(p.poc):'';
+if(i===1)line(x(0),y(p.ny),x(1),y(p.ny),blue,1.9);
+for(let j=Math.max(0,lo);j<i;j++){
  if(data[j].ny!=null){
   const a=y(data[j].ny),b=y(data[j+1].ny);
   line(x(j),a,x(j+1),a,blue,1.9);line(x(j+1),a,x(j+1),b,blue,2);
@@ -217,10 +241,10 @@ for(let j=lo;j<i;j++){
  if(!pocPath)pocPath='M'+x(j)+' '+y(data[j].poc);
  pocPath+='H'+x(j+1)+'V'+y(data[j+1].poc);
 }
-line(x(i-1),y(r.o),658,y(r.o),ink,1.5,"3 3");
+line(x(i)-dx/2,y(r.o),658,y(r.o),ink,1.5,"3 3");
 for(const [stroke,width] of [['#11141d',5.3],[gold,3.25]])
  svg+='<path d="'+pocPath+'H534" fill="none" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linejoin="round"/>';
-for(let k of [30,60])if(i>=k&&k>=lo)line(x(k),24,x(k),370,'#92a6a3',1,'3 5');
+for(let k of [30,60])if(!fullDay&&i>=k&&k>=lo)line(x(k),24,x(k),370,'#92a6a3',1,'3 5');
 let bottom=0,tagIndex=0;
 for(let [name,n,col] of [['POC',r.poc,gold],['VWAP',r.ny,blue],['ES',r.o,ink]].sort((a,b)=>b[1]-a[1])){
 let h=Math.max(bottom,Math.min(y(n),320+tagIndex++*29));bottom=h+29;line(658,y(n),674,h,col,1.5);svg+='<rect x="674" y="'+(h-12)+'" width="126" height="24" rx="5" fill="'+col+'"/>';if(name==='POC')svg+='<g font-weight="700">';
