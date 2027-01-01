@@ -101,19 +101,39 @@ def add_combined(root, data):
     saved = json.loads((folder / "combined.json").read_text())
     with (folder / "daily.csv").open() as f:
         daily = {r["day"]: r for r in csv.DictReader(f)}
+    add_archive(data, saved, daily, "combined")
+
+
+def add_archive(data, saved, daily, key, signals=None):
+    """Project a verified Shell path without generating strategy signals."""
     for day, session in data.items():
+        evidence = {(x["time"], x["side"]): x for x in signals[day]} if signals else {}
         fills = [r for r in saved["fills"] if r["day"] == day]
-        if (len(fills) != int(daily[day]["combined_fills"]) or
-                round(sum(t["net"] for t in fills), 2) != float(daily[day]["combined"])):
+        if (len(fills) != int(daily[day][key+"_fills"]) or
+                round(sum(t["net"] for t in fills), 2) != float(daily[day][key])):
             raise ValueError(f"Archive mismatch {day}")
         events = []
         for t in fills:
             if t["partial"]:
                 raise ValueError("Additional partial exit not supported")
             base = dict(setup=t["family"], side="long" if t["side"] == 1 else "short")
+            reason = f'{t["family"]} · {t["quantity"]} contracts'
+            info = evidence.get((t["time"], t["side"]))
+            if info and t["family"] == "continuation":
+                if (info["entry"], info["stop"]) != (t["entry"], t["stop"]):
+                    raise ValueError(f"Signal mismatch {day} {key} {t['time']}")
+                if "overnight" in info:
+                    base["setup"] = "D · Breakout"
+                    first, second = info["closes"]
+                    reason = (f'Closes {first:.2f} and {second:.2f} · overnight {info["overnight"]:.2f}'
+                              f' · prior value edge {info["prior_edge"]:.2f} · 2m VWAP {info["ny_vwap"]:.2f}'
+                              f' · CVD {info["cvd"]:+,.0f}')
+                else:
+                    base["setup"] = "A · Extended confirmation"
+                    reason = f'Pullback level {info["edge"]:.2f} · first close {info["first"]:.2f} · second close confirmed'
             events.append(dict(base, decision="ENTRY", time=t["time"]+":00", price=t["entry"],
                                stop=t["stop"], quantity=t["quantity"], profile_context=t["prior"],
-                               reason=f'{t["family"]} · {t["quantity"]} contracts'))
+                               reason=reason))
             if t["runner"]:
                 events.append(dict(base, decision="SCALE", time=t["main_exit"]+":00",
                                    price=t["main_price"], reason=t["why"], remaining=t["runner"],
@@ -125,7 +145,7 @@ def add_combined(root, data):
             if d["day"] == day and d["status"] != "filled":
                 events.append(dict(time=d["time"]+":00", decision="SKIP", setup=d["family"],
                                    side=d["side"].lower(), reason=d["status"]))
-        session["combined"] = sorted(events, key=lambda e:e["time"])
+        session[key] = sorted(events, key=lambda e:e["time"])
 
 
 if __name__ == "__main__":

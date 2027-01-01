@@ -7,16 +7,26 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from build_sessions import levels, add_combined, build
+from build_sessions import levels, add_archive, build
 
 root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(root))
 from app.agents.day_shape import profile
 
-with (root / 'docs/replays/results/2026-12-30/round3/daily.csv').open() as f:
-    days = sorted((row['day'] for row in csv.DictReader(f)), reverse=True)
-data = {d: {} for d in days}
-add_combined(root, data)
+folder = root / 'docs/replays/results/2026-12-31/d35'
+with (folder / 'daily.csv').open() as stream:
+    daily = {r['day']: r for r in csv.DictReader(stream)}
+with (folder / 'summary.csv').open() as stream:
+    totals = {r['version']: r for r in csv.DictReader(stream)}
+data = {day: {} for day in sorted(daily, reverse=True)}
+for key in ('D+A', 'baseline', 'A', 'D'):
+    saved = json.loads((folder / f'{key}.json').read_text())
+    signals = None if key == 'baseline' else json.loads((folder / f'{key}-signals.json').read_text())
+    if (len(data) != 35 or set(data) != {r[0] for r in saved['daily']}
+            or len(saved['fills']) != int(totals[key]['fills'])
+            or sum(round(t['net'] * 100) for t in saved['fills']) != round(float(totals[key]['net']) * 100)):
+        raise ValueError(f"Run totals disagree for {key}")
+    add_archive(data, saved, daily, key, signals)
 
 
 def rows(path, day, start_time="09:30", end_time="16:00", count=390):

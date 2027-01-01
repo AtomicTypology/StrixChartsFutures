@@ -65,7 +65,14 @@ button:hover,header button.on,#end[aria-pressed=true],#play{background:#12332b;c
 @media(max-width:710px){#map{grid-template-columns:1fr}#chart{min-width:615px}.controls input{order:9;flex-basis:100%}header span{display:none}#pos{order:8}#layers{gap:7px}footer{flex-wrap:wrap;gap:10px}.toprow{flex-wrap:wrap}}
 </style>
 <main id=waiting hidden><section><small>ES · LIVE</small><h2>Waiting for a data feed</h2><p>No connection. Price, position and Rook decisions are unavailable.</p><button id=back>Return to replay</button></section></main>
-<main id=archive><div class=controls><button id=older aria-label="Earlier session" title="Earlier session">←</button><select id=date aria-label="Session"></select><button id=newer aria-label="Later session" title="Later session">→</button>
+<main id=archive><div class=controls>
+<select id=plan aria-label="Replay plan" title="Archived simulations">
+<option value="D+A">D+A · Combined</option>
+<option value="baseline">Baseline · Round 3</option>
+<option value="A">A · Extended</option>
+<option value="D">D · Breakout</option>
+</select><small id=walk hidden>August walkthrough</small>
+<button id=older aria-label="Earlier session" title="Earlier session">←</button><select id=date aria-label="Session"></select><button id=newer aria-label="Later session" title="Later session">→</button>
 <button id=restart title="First minute">Restart</button><button id=prev aria-label="Previous minute">‹</button><button id=play>Play</button><button id=step aria-label="Next minute">›</button>
 <select id=speed aria-label="Playback speed"><option>1×</option><option>2×</option><option>5×</option><option>10×</option></select>
 <output id=clock></output><input type=range min=1 id=seek aria-label="Replay minute">
@@ -74,7 +81,7 @@ button:hover,header button.on,#end[aria-pressed=true],#play{background:#12332b;c
 </div><div id=gamma></div><div id=profile></div><footer id=stats></footer></section><div id=map></div>
 </div><aside><div class=toprow><h3>Decision tree</h3><span id=progress class=chip></span></div><div id=tree></div><div id=next></div><article><small>Decision history · ET</small><div id=log></div><p id=context></p></article><div id=trades></div></aside></div>
 <details id=comp><summary>Compare ES · NQ · YM</summary><div id=compare></div></details>
-<p id=note>Archived simulation · November and December use Round 3 combined. November reference levels are calculated from saved bars. August uses the August 12 walkthrough. Premarket candles begin at 08:30 ET. POC, VWAP and the profile start at 09:30. August decisions end at 14:00 ET. The profile and POC estimate volume in one-point bins from each bar’s range. Shape uses 24 bins. GEX projects SPX levels onto ES. No account connection.</p></main>
+<p id=note>Archived simulation · D adds overnight breakouts. A extends pullback confirmation. D+A includes both. The baseline is Round 3 combined. The chart uses one-minute VWAP and breakout evidence uses two-minute VWAP. Net updates on final exit. November reference levels are calculated from saved bars. August uses the August 12 walkthrough. Premarket candles begin at 08:30 ET. POC, VWAP and the profile start at 09:30. August decisions end at 14:00 ET. The profile and POC estimate volume in one-point bins from each bar’s range. Shape uses 24 bins. GEX projects SPX levels onto ES. No account connection.</p></main>
 <script>
 const sessions=/*DATA*/{};
 const views={
@@ -92,7 +99,8 @@ const money=n=>(n<0?'−$':'$')+f(Math.abs(n));
 const side=e=>e.side[0].toUpperCase()+e.side.slice(1);
 let fullDay=false, resumeAt=1;
 let data,session,now,markets,timer,aug;
-const date=el('date');
+const date=el('date'),plan=el('plan');
+let timeline;
 const groups=new Map();
 for(const day in sessions){
  const stamp=new Date(day+'T12:00Z'),month=stamp.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
@@ -107,6 +115,8 @@ function load(){
  el('older').disabled=date.selectedIndex===date.length-1;
  el('newer').disabled=date.selectedIndex===0;
  stop();session=sessions[date.value];aug=date.value==='2026-08-12';
+ plan.hidden=aug;el('walk').hidden=!aug;
+ timeline=aug?session.combined:session[plan.value];
  data=session.states.map((p,j)=>({...p,time:time(j),prev:session.b[j-1],o:j?session.b[j-1][3]:session.b[0][0]}));
  markets={ES:data.map(r=>r.o),...session.markets};
  el('seek').max=session.b.length;el('comp').hidden=aug;
@@ -127,14 +137,14 @@ function mode(live){
 el('live').onclick=()=>mode(true);el('back').onclick=el('replay').onclick=()=>mode(false);
 el('older').onclick=()=>{date.selectedIndex++;load()};
 el('newer').onclick=()=>{date.selectedIndex--;load()};
-date.onchange=load;el('play').onclick=play;el('seek').oninput=e=>go(+e.target.value);
+plan.onchange=date.onchange=load;el('play').onclick=play;el('seek').oninput=e=>go(+e.target.value);
 el('speed').onchange=()=>{if(timer){stop();play()}};
 el('prev').onclick=()=>go(now-1);el('step').onclick=()=>go(now+1);
 el('restart').onclick=()=>go(1);el('end').onclick=()=>{
  if(fullDay)return go(resumeAt);
  stop();resumeAt=now;fullDay=true;show(session.b.length)
 };
-el('event').onclick=()=>go(session.combined.map(offset).find(n=>n>now)??session.b.length);
+el('event').onclick=()=>go(timeline.map(offset).find(n=>n>now)??session.b.length);
 for(const id of ['refs','edges','gex'])el(id).onchange=()=>show(now);
 function show(index){
  el('end').setAttribute('aria-pressed',String(fullDay));
@@ -143,7 +153,7 @@ function show(index){
  const i=now=Math.max(1,Math.min(index,session.b.length));
  if(i===session.b.length)stop();
  el('seek').value=i;el('clock').textContent=time(i)+' ET';
- const r=data[i],p=r,events=session.combined.filter(e=>offset(e)<=i);
+ const r=data[i],p=r,events=timeline.filter(e=>offset(e)<=i);
  const entries=events.filter(e=>e.decision==='ENTRY'),exits=events.filter(e=>e.decision==='EXIT');
  const trade=entries.length>exits.length?entries.at(-1):null;
  const scale=events.findLast(e=>e.decision==='SCALE'&&trade&&offset(e)>=offset(trade));
@@ -287,12 +297,12 @@ el('compare').innerHTML='<p>'+date.selectedOptions[0].text+' · '+r.time+' ET ·
  const position=trade?side(trade)+' · '+(scale?.remaining??trade.quantity)+' MES':'Flat';
  el('pos').textContent='● '+position.toUpperCase();
  el('stats').innerHTML=[['Position',position],['Entry',trade?f(trade.price):'—'],['Initial stop',trade?f(trade.stop):'—'],['Trades',entries.length],['Closed net',money(net)]].map(([k,z])=>'<div><small>'+k+'</small><b>'+z+'</b></div>').join('');
- const last=events.at(-1),exit=exits.at(-1),fresh=last&&offset(last)===i;
+ const last=events.findLast(e=>offset(e)===i&&e.decision!=='SKIP')??events.at(-1),exit=exits.at(-1),fresh=last&&offset(last)===i;
  const focus=i===session.b.length?7:fresh&&['ENTRY','SKIP'].includes(last.decision)?4:trade?5:exit?6:i<5?1:i<15?2:3;
  const loc=ref[8]>ref[0]?'Above prior value':ref[8]<ref[2]?'Below prior value':'Inside prior value';
  const title=e=>({SKIP:'Skip '+e.side,ENTRY:'Enter '+e.side,SCALE:'Scale out',EXIT:'Exit '+e.side})[e.decision];
  const explain=e=>e?e.time.slice(0,5)+' · '+e.setup+' · '+title(e)+(e.price!=null?' at '+f(e.price):'')+(e.reason?' · '+e.reason:'')+(e.net!=null?' · '+money(e.net):''):'Waiting for a decision.';
- const entry=events.findLast(e=>['ENTRY','SKIP'].includes(e.decision));
+ const entry=last?.decision==='ENTRY'?last:events.findLast(e=>['ENTRY','SKIP'].includes(e.decision));
  const active=trade?(scale?'Runner open':'Hold '+trade.side):'No position';
  const rows=[
  ['Map the session',loc,'Open '+f(ref[8])+' · Prior value '+f(ref[2])+' to '+f(ref[0])+' · Prior POC '+f(ref[1])+'. Overnight '+f(ref[4])+' to '+f(ref[3])+'. Premarket '+f(ref[7])+' to '+f(ref[6])+'.'],
@@ -323,4 +333,6 @@ el('compare').innerHTML='<p>'+date.selectedOptions[0].text+' · '+r.time+' ET ·
  window.expandPlan=expand;expand(focus);
  el('context').textContent=v[2];
 }
+date.value='2026-11-05';
+now=6;
 load()</script></html>

@@ -48,3 +48,9 @@ Gamma is aligned by saved observation time in New York, at or before each close,
 Run `python tools/build_sessions.py ../atomicautomatic-shell 2026-12-23 2026-12-16 --combined -o ../Strix-Replay.html` to open December 23 in Review. This reads saved fills and decisions from Shell 72b9720 under docs/replays/results/2026-12-30/round3/combined.json and checks count and net against daily.csv. No strategy runs. Recorded events remain a separate selection. Archived times appear on the first two-minute close at or after the event. A trade contributes net after its final exit. The gold marker shows the main exit before the runner.
 
 Prior value uses day_shape.prior. Overnight VWAP uses volume-weighted two-minute typical prices before 09:30. Opening range covers 09:30–10:00 ET. Day high and low follow the replay cursor. Select a level to include it on the price scale.
+
+### Compact D+A replay
+
+Build the private file with `python tools/profile_replay.py ../atomicautomatic-shell ../Strix-Live-Replay.html`. The builder uses Shell c20d9a6, under `docs/replays/results/2026-12-31/d35`. Keep the generated page outside git. The plan selector switches between four saved timelines at the same ET minute. The default is November 5 at 09:36 in D+A. August 12 remains a separate walkthrough.
+
+Each plan's JSON supplies decisions and simulated fills. The builder checks daily and overall USD net and counts. Signal annotations match the saved day, time, side, entry and stop. D shows both closes, the overnight and prior value boundaries, two-minute NY VWAP and cumulative delta. A identifies the pullback extreme and missed first close. The one-minute chart VWAP can differ from signal VWAP. Entry and exit prices are ES points, size is MES contracts, and net posts when the last contract exits. No rule runs and no live feed is connected.
